@@ -518,7 +518,9 @@ menu primary_menu {
       action: "win.zoom-reset";
     }
   }
-  section {
+  // Der Eintrag „Neue Fassungen“ wird im Code vorangestellt, solange
+  // Aktualisierungen ausstehen (`refresh_update_menu`).
+  section updates_section {
     item {
       label: _("Auf _Aktualisierung prüfen");
       action: "win.check-updates";

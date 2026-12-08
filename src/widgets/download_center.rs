@@ -3,7 +3,9 @@
 
 //! Download-Center: listet alle bekannten Gesetzesquellen, getrennt nach
 //! installiert und verfügbar, mit Stand-Vermerk und einer Schaltfläche, die
-//! `win.download` mit dem Slug auslöst. Das Fenster ruft nach jedem Import
+//! `win.download` mit dem Slug auslöst. Gesetze, für die eine neue Fassung
+//! gefunden wurde, stehen gesammelt oben unter „Neue Fassungen“ (mit „Alle
+//! aktualisieren“). Das Fenster ruft nach jedem Import und jeder Prüfung
 //! [`LexDownloadCenter::refresh`] auf.
 
 use std::cell::RefCell;
@@ -16,12 +18,37 @@ use gtk::{glib, CompositeTemplate};
 use crate::importer::SOURCES;
 use crate::model::LawInfo;
 
+/// Ein installiertes Gesetz, für das auf dem Server eine neue Fassung liegt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingUpdate {
+    pub slug: String,
+    /// Stand-Vermerk bzw. Build-Datum der neuen Fassung.
+    pub stand: String,
+}
+
+impl PendingUpdate {
+    /// Form in GSettings `pending-updates`: `slug<Tab>stand`.
+    pub fn to_setting(&self) -> String {
+        format!("{}\t{}", self.slug, self.stand)
+    }
+
+    pub fn from_setting(value: &str) -> Option<Self> {
+        let (slug, stand) = value.split_once('\t').unwrap_or((value, ""));
+        (!slug.is_empty()).then(|| Self {
+            slug: slug.to_owned(),
+            stand: stand.to_owned(),
+        })
+    }
+}
+
 mod imp {
     use super::*;
 
     #[derive(Default, CompositeTemplate)]
     #[template(resource = "/org/gnomelex/Gesetze/ui/download_center.ui")]
     pub struct LexDownloadCenter {
+        #[template_child]
+        pub updates_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub installed_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -67,8 +94,9 @@ impl LexDownloadCenter {
         glib::Object::new()
     }
 
-    /// Baut die Zeilen anhand der installierten Gesetze neu auf.
-    pub fn refresh(&self, laws: &[LawInfo]) {
+    /// Baut die Zeilen anhand der installierten Gesetze und der
+    /// ausstehenden neuen Fassungen neu auf.
+    pub fn refresh(&self, laws: &[LawInfo], pending: &[PendingUpdate]) {
         let imp = self.imp();
         for (group, row) in imp.rows.borrow_mut().drain(..) {
             group.remove(&row);
@@ -76,9 +104,16 @@ impl LexDownloadCenter {
         let mut rows = Vec::new();
         for source in SOURCES {
             let installed = laws.iter().find(|l| l.slug == source.slug);
-            let (subtitle, button_label) = match installed {
-                Some(law) => (installed_subtitle(law), gettext("Aktualisieren")),
-                None => (
+            let update = installed.and_then(|_| pending.iter().find(|p| p.slug == source.slug));
+            let (subtitle, button_label) = match (installed, update) {
+                (Some(law), Some(update)) => (
+                    gettext("{abbrev} · neue Fassung: {stand}")
+                        .replace("{abbrev}", &law.jurabk)
+                        .replace("{stand}", &update.stand),
+                    gettext("Aktualisieren"),
+                ),
+                (Some(law), None) => (installed_subtitle(law), gettext("Aktualisieren")),
+                (None, _) => (
                     gettext("{abbrev} · nicht installiert").replace("{abbrev}", source.abbrev),
                     gettext("Herunterladen"),
                 ),
@@ -93,7 +128,7 @@ impl LexDownloadCenter {
                 )
                 .build();
             button.set_action_target_value(Some(&source.slug.to_variant()));
-            if installed.is_none() {
+            if installed.is_none() || update.is_some() {
                 button.add_css_class("suggested-action");
             }
             let row = adw::ActionRow::builder()
@@ -101,7 +136,9 @@ impl LexDownloadCenter {
                 .subtitle(glib::markup_escape_text(&subtitle))
                 .build();
             row.add_suffix(&button);
-            let group = if installed.is_some() {
+            let group = if update.is_some() {
+                &*imp.updates_group
+            } else if installed.is_some() {
                 &*imp.installed_group
             } else {
                 &*imp.available_group
@@ -109,10 +146,10 @@ impl LexDownloadCenter {
             group.add(&row);
             rows.push((group.clone(), row));
         }
-        imp.installed_group.set_visible(
-            laws.iter()
-                .any(|l| SOURCES.iter().any(|s| s.slug == l.slug)),
-        );
+        let has_rows = |group: &adw::PreferencesGroup| rows.iter().any(|(g, _)| g == group);
+        imp.updates_group.set_visible(has_rows(&imp.updates_group));
+        imp.installed_group
+            .set_visible(has_rows(&imp.installed_group));
         *imp.rows.borrow_mut() = rows;
     }
 }
@@ -154,5 +191,25 @@ mod tests {
             "ZPO · zuletzt geändert … · importiert am 07.10.2026"
         );
         assert_eq!(format_iso_date("kaputt"), "kaputt");
+    }
+
+    #[test]
+    fn pending_update_roundtrip() {
+        let update = PendingUpdate {
+            slug: "bgb".into(),
+            stand: "zuletzt geändert durch Art. 1 G v. 1.1.2026".into(),
+        };
+        assert_eq!(
+            PendingUpdate::from_setting(&update.to_setting()),
+            Some(update)
+        );
+        assert_eq!(
+            PendingUpdate::from_setting("zpo"),
+            Some(PendingUpdate {
+                slug: "zpo".into(),
+                stand: String::new()
+            })
+        );
+        assert_eq!(PendingUpdate::from_setting(""), None);
     }
 }

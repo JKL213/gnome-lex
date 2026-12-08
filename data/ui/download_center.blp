@@ -20,6 +20,22 @@ template $LexDownloadCenter : Adw.Dialog {
     }
 
     content: Adw.PreferencesPage {
+      // Gesetze mit neuer Fassung auf dem Server (nur sichtbar, wenn vorhanden).
+      Adw.PreferencesGroup updates_group {
+        title: _("Neue Fassungen");
+        visible: false;
+
+        header-suffix: Button {
+          label: _("Alle aktualisieren");
+          valign: center;
+          action-name: "win.update-all";
+
+          styles [
+            "suggested-action",
+          ]
+        };
+      }
+
       Adw.PreferencesGroup installed_group {
         title: _("Installiert");
       }

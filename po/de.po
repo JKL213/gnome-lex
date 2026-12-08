@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: gesetze\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-19 15:00+0000\n"
+"POT-Creation-Date: 2026-11-20 02:26+0100\n"
 "PO-Revision-Date: 2026-10-13 22:00+0200\n"
 "Last-Translator: Gnome Lex\n"
 "Language-Team: none\n"
@@ -60,15 +60,23 @@ msgstr ""
 msgid "Installierte Gesetze auf Aktualisierungen prüfen"
 msgstr ""
 
-#: data/ui/download_center.blp:24
-msgid "Installiert"
-msgstr ""
-
-#: data/ui/download_center.blp:28
-msgid "Verfügbar"
+#: data/ui/download_center.blp:25
+msgid "Neue Fassungen"
 msgstr ""
 
 #: data/ui/download_center.blp:29
+msgid "Alle aktualisieren"
+msgstr ""
+
+#: data/ui/download_center.blp:40
+msgid "Installiert"
+msgstr ""
+
+#: data/ui/download_center.blp:44
+msgid "Verfügbar"
+msgstr ""
+
+#: data/ui/download_center.blp:45
 msgid ""
 "Quelle: gesetze-im-internet.de (Bundesministerium der Justiz). Die Texte "
 "werden lokal gespeichert."
@@ -157,19 +165,19 @@ msgstr ""
 msgid "Anki-Paket _importieren …"
 msgstr ""
 
-#: data/ui/flashcards.blp:323 data/ui/window.blp:533
+#: data/ui/flashcards.blp:323 data/ui/window.blp:535
 msgid "_Einstellungen"
 msgstr ""
 
-#: data/ui/flashcards.blp:328 data/ui/window.blp:537
+#: data/ui/flashcards.blp:328 data/ui/window.blp:539
 msgid "_Tastenkürzel"
 msgstr ""
 
-#: data/ui/flashcards.blp:333 data/ui/window.blp:541
+#: data/ui/flashcards.blp:333 data/ui/window.blp:543
 msgid "_Info zu Gesetze"
 msgstr ""
 
-#: data/ui/flashcards.blp:338 data/ui/window.blp:545
+#: data/ui/flashcards.blp:338 data/ui/window.blp:547
 msgid "_Beenden"
 msgstr ""
 
@@ -389,11 +397,11 @@ msgstr ""
 msgid "Schriftgröße _zurücksetzen"
 msgstr ""
 
-#: data/ui/window.blp:523
+#: data/ui/window.blp:525
 msgid "Auf _Aktualisierung prüfen"
 msgstr ""
 
-#: data/ui/window.blp:527
+#: data/ui/window.blp:529
 msgid "Gesetze _herunterladen …"
 msgstr ""
 
@@ -433,7 +441,7 @@ msgstr ""
 msgid "Zwischen den Ansichten wechseln"
 msgstr ""
 
-#: src/application.rs:215 src/window.rs:1327 src/window.rs:1413
+#: src/application.rs:215 src/window.rs:1636 src/window.rs:1722
 msgid "Neuer Tab"
 msgstr ""
 
@@ -543,23 +551,28 @@ msgstr ""
 msgid "Orange"
 msgstr ""
 
-#: src/widgets/download_center.rs:80 src/window.rs:995
+#: src/widgets/download_center.rs:110
+msgid "{abbrev} · neue Fassung: {stand}"
+msgstr ""
+
+#: src/widgets/download_center.rs:113 src/widgets/download_center.rs:115
+#: src/window.rs:1295
 msgid "Aktualisieren"
 msgstr ""
 
-#: src/widgets/download_center.rs:82
+#: src/widgets/download_center.rs:117
 msgid "{abbrev} · nicht installiert"
 msgstr ""
 
-#: src/widgets/download_center.rs:83 src/window.rs:1565
+#: src/widgets/download_center.rs:118 src/window.rs:1874
 msgid "Herunterladen"
 msgstr ""
 
-#: src/widgets/download_center.rs:91
+#: src/widgets/download_center.rs:126
 msgid "{abbrev} von gesetze-im-internet.de laden"
 msgstr ""
 
-#: src/widgets/download_center.rs:127
+#: src/widgets/download_center.rs:164
 msgid "importiert am {date}"
 msgstr ""
 
@@ -581,7 +594,7 @@ msgstr[1] ""
 msgid "heute ist nichts fällig"
 msgstr ""
 
-#: src/widgets/flashcards.rs:428 src/window.rs:758
+#: src/widgets/flashcards.rs:428 src/window.rs:791
 msgid "{n} Karte heute fällig"
 msgid_plural "{n} Karten heute fällig"
 msgstr[0] ""
@@ -870,114 +883,150 @@ msgstr ""
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr ""
 
-#: src/window.rs:568
+#: src/window.rs:601
 msgid "Verarbeite Gesetzestext und schreibe die Datenbank …"
 msgstr ""
 
-#: src/window.rs:598
+#: src/window.rs:631
 msgid "BGB herunterladen"
 msgstr ""
 
-#: src/window.rs:601
+#: src/window.rs:634
 msgid "Bürgerliches Gesetzbuch von gesetze-im-internet.de laden"
 msgstr ""
 
-#: src/window.rs:609
+#: src/window.rs:642
 msgid "Weitere Gesetze …"
 msgstr ""
 
-#: src/window.rs:612
+#: src/window.rs:645
 msgid "Download-Center mit allen verfügbaren Gesetzen öffnen"
 msgstr ""
 
-#: src/window.rs:776
+#: src/window.rs:809
 msgid "Für Verweise aus Karteikarten muss das Gesetz heruntergeladen sein."
 msgstr ""
 
-#: src/window.rs:832 src/window.rs:1540
+#: src/window.rs:865 src/window.rs:1849
 msgid "Verweis {label} wurde nicht gefunden."
 msgstr ""
 
-#: src/window.rs:861 src/window.rs:864
+#: src/window.rs:897 src/window.rs:900
 msgid "Datenbank konnte nicht geöffnet werden"
 msgstr ""
 
-#: src/window.rs:903 src/window.rs:942
+#: src/window.rs:940 src/window.rs:1002
 msgid "Download fehlgeschlagen"
 msgstr ""
 
-#: src/window.rs:910
+#: src/window.rs:950
 msgid "Lade {name} herunter …"
 msgstr ""
 
-#: src/window.rs:960
+#: src/window.rs:1052
+msgid "{n} Gesetz aktualisiert: {laws}."
+msgid_plural "{n} Gesetze aktualisiert: {laws}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/window.rs:1070
+msgid "Fehlgeschlagen: {laws} ({error})."
+msgstr ""
+
+#: src/window.rs:1095
 msgid "Prüfe auf Aktualisierung …"
 msgstr ""
 
-#: src/window.rs:991
-msgid "Neue Fassung: {law}, {stand}"
-msgstr ""
-
-#: src/window.rs:1006
-msgid "Aktualisierungsprüfung fehlgeschlagen"
-msgstr ""
-
-#: src/window.rs:1020
+#: src/window.rs:1147
 msgid "Auf dem neuesten Stand: {laws}"
 msgstr ""
 
-#: src/window.rs:1183 src/window.rs:1187
+#: src/window.rs:1155
+msgid "Aktualisierungsprüfung fehlgeschlagen"
+msgstr ""
+
+#: src/window.rs:1161
+msgid "Aktualisierungsprüfung fehlgeschlagen für {laws}"
+msgstr ""
+
+#: src/window.rs:1262
+msgid "_Neue Fassung verfügbar …"
+msgid_plural "_Neue Fassungen verfügbar ({n}) …"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/window.rs:1291
+msgid "Neue Fassung: {law}, {stand}"
+msgstr ""
+
+#: src/window.rs:1305
+msgid "Neue Fassung für {n} Gesetz: {laws}"
+msgid_plural "Neue Fassungen für {n} Gesetze: {laws}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/window.rs:1313
+msgid "Anzeigen"
+msgstr ""
+
+#: src/window.rs:1492 src/window.rs:1496
 msgid "Gliederung konnte nicht geladen werden"
 msgstr ""
 
-#: src/window.rs:1561
+#: src/window.rs:1870
 msgid "{law} ist nicht installiert."
 msgstr ""
 
-#: src/window.rs:1618
+#: src/window.rs:1927
 msgid "Annotation konnte nicht gespeichert werden"
 msgstr ""
 
-#: src/window.rs:1634
+#: src/window.rs:1943
 msgid "Noch keine gelesenen Normen."
 msgstr ""
 
-#: src/window.rs:1886
+#: src/window.rs:2195
 msgid "Notiz konnte nicht gespeichert werden"
 msgstr ""
 
-#: src/window.rs:1947 src/window.rs:2225
+#: src/window.rs:2256 src/window.rs:2534
 msgid "Norm {enbez} wurde nicht gefunden."
 msgstr ""
 
-#: src/window.rs:2033
+#: src/window.rs:2342
 msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
 msgstr ""
 
-#: src/window.rs:2109
+#: src/window.rs:2418
 msgid "Nicht mehr vorhanden"
 msgstr ""
 
-#: src/window.rs:2114
+#: src/window.rs:2423
 msgid "Favorit entfernen"
 msgstr ""
 
-#: src/window.rs:2171
+#: src/window.rs:2480
 msgid "Favorit konnte nicht gespeichert werden"
 msgstr ""
 
-#: src/window.rs:2191
+#: src/window.rs:2500
 msgid "Favorit konnte nicht entfernt werden"
 msgstr ""
 
-#: src/window.rs:2427
+#: src/window.rs:2736
 msgid "importiert: {} Norm."
 msgid_plural "importiert: {} Normen."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/window.rs:2438
+#: src/window.rs:2754
 msgid ""
 "Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} "
 "wiedergefunden."
 msgstr ""
+
+#: src/window.rs:2769
+msgid "{laws} und {n} weiteres"
+msgid_plural "{laws} und {n} weitere"
+msgstr[0] ""
+msgstr[1] ""
