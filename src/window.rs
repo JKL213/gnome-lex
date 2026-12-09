@@ -21,6 +21,7 @@ use crate::importer::{self, ImportError, ImportReport, Progress, UpdateCheck};
 use crate::model::{Annotation, AnnotationKind, LawInfo, NormInfo, UnitInfo};
 use crate::refs::{LawRef, NormRef};
 use crate::settings;
+use crate::widgets::download_center::PendingUpdate;
 use crate::widgets::{
     norm_view::AnnotationEvent, reader::PaneInfo, LexDownloadCenter, LexFlashcards, LexJumpBar,
     LexOutlineRow, LexReader, Outline, ReaderState, TabsState,
@@ -32,6 +33,18 @@ const UPDATE_CHECK_INTERVAL_HOURS: i64 = 24;
 const HISTORY_LIMIT: usize = 60;
 /// Verzögerung, nach der eine geänderte Notiz gespeichert wird.
 const NOTE_SAVE_DELAY_MS: u64 = 800;
+
+/// Ergebnis von „Alle aktualisieren“: Statt eines Toasts je Gesetz gibt es
+/// am Ende eine Sammelmeldung.
+#[derive(Debug, Default)]
+pub struct UpdateBatch {
+    /// Kürzel der erfolgreich eingespielten Gesetze.
+    pub updated: Vec<String>,
+    /// Kürzel der fehlgeschlagenen Gesetze und der erste Fehler.
+    pub failed: Vec<String>,
+    pub first_error: Option<String>,
+    pub reanchored: crate::db::ReanchorReport,
+}
 
 /// Ein Eintrag im Verlauf der gelesenen Normen.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -53,6 +66,9 @@ mod imp {
         pub breakpoint: TemplateChild<adw::Breakpoint>,
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        /// Abschnitt des Hauptmenüs mit Prüfung und Download-Center.
+        #[template_child]
+        pub updates_section: TemplateChild<gio::Menu>,
         /// Modus: „laws“ (Gesetze) oder „cards“ (Karteikarten).
         #[template_child]
         pub mode_stack: TemplateChild<adw::ViewStack>,
@@ -125,6 +141,15 @@ mod imp {
         pub outline_serial: Cell<u64>,
         /// Favoriten (Lesezeichen auf Normen) aus der Datenbank.
         pub favorites: RefCell<Vec<Annotation>>,
+        /// Installierte Gesetze mit neuer Fassung auf dem Server (persistiert
+        /// in GSettings `pending-updates`).
+        pub pending_updates: RefCell<Vec<PendingUpdate>>,
+        /// Die eine Sammelmeldung über neue Fassungen (wird ersetzt statt
+        /// gestapelt).
+        pub update_toast: RefCell<Option<adw::Toast>>,
+        /// Noch einzuspielende Gesetze bei „Alle aktualisieren“.
+        pub update_queue: RefCell<Vec<String>>,
+        pub update_batch: RefCell<Option<UpdateBatch>>,
         /// Geöffnetes Download-Center, um es nach Importen zu aktualisieren.
         pub download_center: RefCell<Option<glib::WeakRef<LexDownloadCenter>>>,
         /// Norm, zu der das Notizpanel gerade gehört: (Slug, Bezeichnung, Gesetzes-ID).
@@ -383,6 +408,9 @@ impl LexWindow {
         let center = gio::ActionEntry::builder("download-center")
             .activate(|win: &Self, _, _| win.open_download_center())
             .build();
+        let update_all = gio::ActionEntry::builder("update-all")
+            .activate(|win: &Self, _, _| win.update_all())
+            .build();
         let favorite = gio::ActionEntry::builder("toggle-favorite")
             .state(false.to_variant())
             .activate(|win: &Self, _, _| win.toggle_favorite())
@@ -454,6 +482,7 @@ impl LexWindow {
             close_window,
             popup_history,
             center,
+            update_all,
             favorite,
             notes,
             clear_history,
@@ -491,6 +520,10 @@ impl LexWindow {
             ("tab-overview", laws && installed),
             ("open-in-new-tab", installed && !busy),
             ("download-center", !busy),
+            (
+                "update-all",
+                !busy && !imp.pending_updates.borrow().is_empty(),
+            ),
             ("toggle-favorite", showing),
             ("toggle-notes", laws && installed),
             ("clear-history", !imp.history.borrow().is_empty()),
@@ -629,7 +662,7 @@ impl LexWindow {
             return;
         }
         let dialog = LexDownloadCenter::new();
-        dialog.refresh(&imp.laws.borrow());
+        dialog.refresh(&imp.laws.borrow(), &imp.pending_updates.borrow());
         *imp.download_center.borrow_mut() = Some(dialog.downgrade());
         dialog.present(Some(self));
     }
@@ -856,7 +889,10 @@ impl LexWindow {
                 })
                 .await
                 {
-                    Ok(Ok(laws)) => win.set_laws(laws),
+                    Ok(Ok(laws)) => {
+                        win.load_pending_updates();
+                        win.set_laws(laws);
+                    }
                     Ok(Err(err)) => {
                         win.toast_error(&gettext("Datenbank konnte nicht geöffnet werden"), &err)
                     }
@@ -893,7 +929,8 @@ impl LexWindow {
     }
 
     /// Lädt das Gesetz `slug` herunter und importiert es (Erstimport oder
-    /// Aktualisierung).
+    /// Aktualisierung). Läuft „Alle aktualisieren“, wird das Ergebnis in
+    /// `update_batch` gesammelt und danach das nächste Gesetz geladen.
     fn start_download(&self, slug: &str) {
         if self.imp().busy.get() {
             return;
@@ -903,6 +940,9 @@ impl LexWindow {
                 &gettext("Download fehlgeschlagen"),
                 &ImportError::UnknownSource(slug.to_owned()),
             );
+            if self.imp().update_batch.borrow().is_some() {
+                self.continue_update_batch();
+            }
             return;
         };
         self.set_busy(
@@ -910,6 +950,7 @@ impl LexWindow {
             &gettext("Lade {name} herunter …").replace("{name}", source.name),
         );
         let slug = slug.to_owned();
+        let abbrev = source.abbrev.to_owned();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -917,6 +958,7 @@ impl LexWindow {
                 let path = Self::db_path();
                 let result =
                     importer::install_law(path.clone(), &slug, |p| win.show_progress(p)).await;
+                let in_batch = win.imp().update_batch.borrow().is_some();
                 match result {
                     Ok(report) => {
                         log::info!(
@@ -927,27 +969,120 @@ impl LexWindow {
                             report.builddate
                         );
                         win.record_update_check();
+                        win.remove_pending_update(&slug);
                         let laws = gio::spawn_blocking(move || Database::open(&path)?.laws())
                             .await
                             .ok()
                             .and_then(Result::ok)
                             .unwrap_or_default();
-                        win.toast(&describe_report(&report));
+                        if let Some(batch) = win.imp().update_batch.borrow_mut().as_mut() {
+                            batch.updated.push(abbrev);
+                            let r = &report.reanchored;
+                            batch.reanchored.moved += r.moved;
+                            batch.reanchored.orphaned += r.orphaned;
+                            batch.reanchored.recovered += r.recovered;
+                        } else {
+                            win.toast(&describe_report(&report));
+                        }
                         win.set_busy(false, "");
                         win.set_laws(laws);
                         win.show_state();
                         win.reload_after_import(&slug, report.law_id);
-                        return;
                     }
-                    Err(err) => win.toast_error(&gettext("Download fehlgeschlagen"), &err),
+                    Err(err) if in_batch => {
+                        log::warn!("Aktualisierung {abbrev} fehlgeschlagen: {err}");
+                        if let Some(batch) = win.imp().update_batch.borrow_mut().as_mut() {
+                            batch.failed.push(abbrev);
+                            batch.first_error.get_or_insert_with(|| err.to_string());
+                        }
+                        win.set_busy(false, "");
+                        win.show_state();
+                    }
+                    Err(err) => {
+                        win.toast_error(&gettext("Download fehlgeschlagen"), &err);
+                        win.set_busy(false, "");
+                        win.show_state();
+                    }
                 }
-                win.set_busy(false, "");
-                win.show_state();
+                if in_batch {
+                    win.continue_update_batch();
+                }
             }
         ));
     }
 
+    /// „Alle aktualisieren“: spielt alle ausstehenden Fassungen nacheinander
+    /// ein und meldet das Ergebnis am Ende in einem Toast.
+    fn update_all(&self) {
+        let imp = self.imp();
+        if imp.busy.get() || imp.update_batch.borrow().is_some() {
+            return;
+        }
+        let queue: Vec<String> = imp
+            .pending_updates
+            .borrow()
+            .iter()
+            .map(|p| p.slug.clone())
+            .collect();
+        if queue.is_empty() {
+            return;
+        }
+        self.dismiss_update_toast();
+        *imp.update_queue.borrow_mut() = queue;
+        *imp.update_batch.borrow_mut() = Some(UpdateBatch::default());
+        self.continue_update_batch();
+    }
+
+    fn continue_update_batch(&self) {
+        let imp = self.imp();
+        let next = {
+            let mut queue = imp.update_queue.borrow_mut();
+            (!queue.is_empty()).then(|| queue.remove(0))
+        };
+        if let Some(slug) = next {
+            self.start_download(&slug);
+            return;
+        }
+        let Some(batch) = imp.update_batch.borrow_mut().take() else {
+            return;
+        };
+        let mut text = String::new();
+        if !batch.updated.is_empty() {
+            text.push_str(
+                &ngettext(
+                    "{n} Gesetz aktualisiert: {laws}.",
+                    "{n} Gesetze aktualisiert: {laws}.",
+                    batch.updated.len() as u32,
+                )
+                .replace("{n}", &batch.updated.len().to_string())
+                .replace("{laws}", &batch.updated.join(", ")),
+            );
+            if let Some(note) = describe_reanchor(&batch.reanchored) {
+                text.push(' ');
+                text.push_str(&note);
+            }
+        }
+        if !batch.failed.is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(
+                &gettext("Fehlgeschlagen: {laws} ({error}).")
+                    .replace("{laws}", &batch.failed.join(", "))
+                    .replace("{error}", batch.first_error.as_deref().unwrap_or("")),
+            );
+        }
+        let toast = adw::Toast::builder().title(text).build();
+        if !batch.failed.is_empty() {
+            toast.set_timeout(0);
+            toast.set_priority(adw::ToastPriority::High);
+        }
+        imp.toast_overlay.add_toast(toast);
+    }
+
     /// Prüft alle installierten Gesetze nacheinander auf neuere Fassungen.
+    /// Gefundene Fassungen landen im Hauptmenü und im Download-Center; dazu
+    /// erscheint genau eine Meldung, auch wenn viele Gesetze betroffen sind.
     /// Bei `manual` wird auch „aktuell“ und ein Fehler als Toast gemeldet.
     fn start_update_check(&self, manual: bool) {
         if self.imp().busy.get() {
@@ -963,6 +1098,7 @@ impl LexWindow {
             self,
             async move {
                 let mut up_to_date = Vec::new();
+                let mut failed: Vec<(String, ImportError)> = Vec::new();
                 for law in laws {
                     let path = Self::db_path();
                     let result =
@@ -972,6 +1108,7 @@ impl LexWindow {
                         Ok(UpdateCheck::UpToDate(law)) => {
                             log::info!("Aktualisierungsprüfung {}: aktuell", law.jurabk);
                             win.record_update_check();
+                            win.remove_pending_update(&law.slug);
                             up_to_date.push(law.jurabk);
                         }
                         Ok(UpdateCheck::Available { installed, remote }) => {
@@ -986,45 +1123,219 @@ impl LexWindow {
                                 .stand
                                 .clone()
                                 .unwrap_or_else(|| format_builddate(&remote.builddate));
-                            let toast = adw::Toast::builder()
-                                .title(
-                                    gettext("Neue Fassung: {law}, {stand}")
-                                        .replace("{law}", &installed.jurabk)
-                                        .replace("{stand}", &stand),
-                                )
-                                .button_label(gettext("Aktualisieren"))
-                                .action_name("win.download")
-                                .timeout(0)
-                                .priority(adw::ToastPriority::High)
-                                .build();
-                            toast.set_action_target_value(Some(&installed.slug.to_variant()));
-                            win.imp().toast_overlay.add_toast(toast);
+                            win.add_pending_update(PendingUpdate {
+                                slug: installed.slug,
+                                stand,
+                            });
                         }
                         Err(err) => {
-                            if manual {
-                                win.toast_error(
-                                    &gettext("Aktualisierungsprüfung fehlgeschlagen"),
-                                    &err,
-                                );
-                            } else {
-                                log::warn!(
-                                    "Automatische Aktualisierungsprüfung {} fehlgeschlagen: {err}",
-                                    law.jurabk
-                                );
-                            }
+                            log::warn!(
+                                "Aktualisierungsprüfung {} fehlgeschlagen: {err}",
+                                law.jurabk
+                            );
+                            failed.push((law.jurabk, err));
                         }
                     }
                 }
-                if manual && !up_to_date.is_empty() {
+                win.set_busy(false, "");
+                win.show_state();
+                let pending = win.imp().pending_updates.borrow().len();
+                if pending > 0 {
+                    win.show_update_toast();
+                } else if manual && failed.is_empty() && !up_to_date.is_empty() {
                     win.toast(
                         &gettext("Auf dem neuesten Stand: {laws}")
                             .replace("{laws}", &up_to_date.join(", ")),
                     );
                 }
-                win.set_busy(false, "");
-                win.show_state();
+                if manual {
+                    match failed.as_slice() {
+                        [] => {}
+                        [(_, err)] => {
+                            win.toast_error(&gettext("Aktualisierungsprüfung fehlgeschlagen"), err)
+                        }
+                        [(_, err), ..] => {
+                            let names: Vec<&str> =
+                                failed.iter().map(|(name, _)| name.as_str()).collect();
+                            win.toast_error(
+                                &gettext("Aktualisierungsprüfung fehlgeschlagen für {laws}")
+                                    .replace("{laws}", &names.join(", ")),
+                                err,
+                            );
+                        }
+                    }
+                }
             }
         ));
+    }
+
+    // ------------------------------------------------------------------
+    // Ausstehende Aktualisierungen
+    // ------------------------------------------------------------------
+
+    fn load_pending_updates(&self) {
+        let pending: Vec<PendingUpdate> = self
+            .settings()
+            .strv("pending-updates")
+            .iter()
+            .filter_map(|v| PendingUpdate::from_setting(v.as_str()))
+            .collect();
+        *self.imp().pending_updates.borrow_mut() = pending;
+    }
+
+    fn save_pending_updates(&self) {
+        let values: Vec<String> = self
+            .imp()
+            .pending_updates
+            .borrow()
+            .iter()
+            .map(PendingUpdate::to_setting)
+            .collect();
+        let refs: Vec<&str> = values.iter().map(String::as_str).collect();
+        if let Err(err) = self.settings().set_strv("pending-updates", refs) {
+            log::warn!("pending-updates konnte nicht gespeichert werden: {err}");
+        }
+    }
+
+    fn add_pending_update(&self, update: PendingUpdate) {
+        {
+            let mut pending = self.imp().pending_updates.borrow_mut();
+            match pending.iter_mut().find(|p| p.slug == update.slug) {
+                Some(existing) => *existing = update,
+                None => pending.push(update),
+            }
+        }
+        self.pending_updates_changed();
+    }
+
+    fn remove_pending_update(&self, slug: &str) {
+        let removed = {
+            let mut pending = self.imp().pending_updates.borrow_mut();
+            let before = pending.len();
+            pending.retain(|p| p.slug != slug);
+            pending.len() != before
+        };
+        if removed {
+            self.pending_updates_changed();
+            if self.imp().pending_updates.borrow().is_empty() {
+                self.dismiss_update_toast();
+            }
+        }
+    }
+
+    fn pending_updates_changed(&self) {
+        self.save_pending_updates();
+        self.refresh_update_menu();
+        self.refresh_download_center();
+        self.update_actions();
+    }
+
+    fn refresh_download_center(&self) {
+        let imp = self.imp();
+        if let Some(center) = imp
+            .download_center
+            .borrow()
+            .as_ref()
+            .and_then(|w| w.upgrade())
+        {
+            center.refresh(&imp.laws.borrow(), &imp.pending_updates.borrow());
+        }
+    }
+
+    /// Stellt dem Aktualisierungsabschnitt des Hauptmenüs einen Eintrag
+    /// „Neue Fassungen (n) …“ voran, solange Fassungen ausstehen.
+    fn refresh_update_menu(&self) {
+        let imp = self.imp();
+        let section = &*imp.updates_section;
+        // Ohne ausstehende Fassungen beginnt der Abschnitt mit der Prüfung;
+        // steht dort das Download-Center, ist es der eingefügte Eintrag.
+        let has_entry = section.n_items() > 0
+            && section
+                .item_attribute_value(0, "action", Some(glib::VariantTy::STRING))
+                .and_then(|v| v.get::<String>())
+                .is_some_and(|a| a == "win.download-center");
+        if has_entry {
+            section.remove(0);
+        }
+        let count = imp.pending_updates.borrow().len();
+        if count > 0 {
+            let label = ngettext(
+                "_Neue Fassung verfügbar …",
+                "_Neue Fassungen verfügbar ({n}) …",
+                count as u32,
+            )
+            .replace("{n}", &count.to_string());
+            section.insert(0, Some(&label), Some("win.download-center"));
+        }
+    }
+
+    /// Eine einzige Meldung über alle ausstehenden Fassungen. Bei genau
+    /// einem Gesetz führt die Schaltfläche direkt zur Aktualisierung, sonst
+    /// ins Download-Center (auch über das Hauptmenü erreichbar).
+    fn show_update_toast(&self) {
+        let imp = self.imp();
+        self.dismiss_update_toast();
+        let pending = imp.pending_updates.borrow().clone();
+        let laws = imp.laws.borrow();
+        let abbrev = |slug: &str| {
+            laws.iter()
+                .find(|l| l.slug == slug)
+                .map(|l| l.jurabk.clone())
+                .unwrap_or_else(|| slug.to_uppercase())
+        };
+        let toast = match pending.as_slice() {
+            [] => return,
+            [update] => {
+                let toast = adw::Toast::builder()
+                    .title(
+                        gettext("Neue Fassung: {law}, {stand}")
+                            .replace("{law}", &abbrev(&update.slug))
+                            .replace("{stand}", &update.stand),
+                    )
+                    .button_label(gettext("Aktualisieren"))
+                    .action_name("win.download")
+                    .build();
+                toast.set_action_target_value(Some(&update.slug.to_variant()));
+                toast
+            }
+            many => {
+                let names: Vec<String> = many.iter().map(|p| abbrev(&p.slug)).collect();
+                adw::Toast::builder()
+                    .title(
+                        ngettext(
+                            "Neue Fassung für {n} Gesetz: {laws}",
+                            "Neue Fassungen für {n} Gesetze: {laws}",
+                            many.len() as u32,
+                        )
+                        .replace("{n}", &many.len().to_string())
+                        .replace("{laws}", &summarize_names(&names, 4)),
+                    )
+                    .button_label(gettext("Anzeigen"))
+                    .action_name("win.download-center")
+                    .build()
+            }
+        };
+        toast.set_timeout(0);
+        toast.set_priority(adw::ToastPriority::High);
+        toast.connect_dismissed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |toast| {
+                let mut current = win.imp().update_toast.borrow_mut();
+                if current.as_ref() == Some(toast) {
+                    *current = None;
+                }
+            }
+        ));
+        *imp.update_toast.borrow_mut() = Some(toast.clone());
+        imp.toast_overlay.add_toast(toast);
+    }
+
+    fn dismiss_update_toast(&self) {
+        let toast = self.imp().update_toast.borrow_mut().take();
+        if let Some(toast) = toast {
+            toast.dismiss();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1054,14 +1365,12 @@ impl LexWindow {
             .unwrap_or(0) as u32;
         imp.law_dropdown.set_selected(index);
         imp.syncing_dropdown.set(false);
-        if let Some(center) = imp
-            .download_center
-            .borrow()
-            .as_ref()
-            .and_then(|w| w.upgrade())
-        {
-            center.refresh(&imp.laws.borrow());
-        }
+        // Ausstehende Fassungen nur für installierte Gesetze behalten.
+        imp.pending_updates
+            .borrow_mut()
+            .retain(|p| imp.laws.borrow().iter().any(|l| l.slug == p.slug));
+        self.refresh_update_menu();
+        self.refresh_download_center();
         let chosen = imp.laws.borrow().get(index as usize).cloned();
         match chosen {
             Some(law) if law.slug != previous || law.id != imp.outline_law.get() => {
@@ -2431,17 +2740,39 @@ fn describe_report(report: &ImportReport) -> String {
         )
         .replace("{}", &norms.to_string())
     );
-    let r = &report.reanchored;
-    if r.moved > 0 || r.orphaned > 0 || r.recovered > 0 {
+    if let Some(note) = describe_reanchor(&report.reanchored) {
         text.push(' ');
-        text.push_str(
-            &gettext("Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} wiedergefunden.")
-                .replace("{moved}", &r.moved.to_string())
-                .replace("{orphaned}", &r.orphaned.to_string())
-                .replace("{recovered}", &r.recovered.to_string()),
-        );
+        text.push_str(&note);
     }
     text
+}
+
+/// Satz über verschobene, verwaiste und wiedergefundene Annotationen, falls
+/// sich etwas geändert hat.
+fn describe_reanchor(r: &crate::db::ReanchorReport) -> Option<String> {
+    (r.moved > 0 || r.orphaned > 0 || r.recovered > 0).then(|| {
+        gettext(
+            "Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} wiedergefunden.",
+        )
+        .replace("{moved}", &r.moved.to_string())
+        .replace("{orphaned}", &r.orphaned.to_string())
+        .replace("{recovered}", &r.recovered.to_string())
+    })
+}
+
+/// „BGB, ZPO, StGB und 7 weitere“: höchstens `max` Namen, der Rest gezählt.
+fn summarize_names(names: &[String], max: usize) -> String {
+    if names.len() <= max {
+        return names.join(", ");
+    }
+    let rest = names.len() - max;
+    ngettext(
+        "{laws} und {n} weiteres",
+        "{laws} und {n} weitere",
+        rest as u32,
+    )
+    .replace("{laws}", &names[..max].join(", "))
+    .replace("{n}", &rest.to_string())
 }
 
 /// Wandelt das Build-Datum der XML-Datei (`JJJJMMTThhmmss`) in `TT.MM.JJJJ` um.
@@ -2480,6 +2811,20 @@ mod tests {
         assert!(!is_readable_norm(&n));
         n.enbez = Some("§ 1".into());
         assert!(is_readable_norm(&n));
+    }
+
+    #[test]
+    fn names_are_summarized() {
+        let names: Vec<String> = ["BGB", "ZPO", "StGB", "HGB", "GVG", "AO"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(summarize_names(&names[..2], 4), "BGB, ZPO");
+        assert_eq!(summarize_names(&names[..4], 4), "BGB, ZPO, StGB, HGB");
+        assert_eq!(
+            summarize_names(&names, 4),
+            "BGB, ZPO, StGB, HGB und 2 weitere"
+        );
     }
 
     #[test]

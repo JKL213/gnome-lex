@@ -855,6 +855,25 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     Karte in die Norm wurde mit einem kleinen BGB-Auszug geprüft.
   - Offen: Karten selbst anlegen und bearbeiten, Suche in Karten, Ton und
     LaTeX aus Paketen, Übernahme des Anki-Lernstands, Statistik.
+- **Sammelmeldung für neue Fassungen (09.12.2026, Auftrag):** fmt, clippy
+  `-D warnings` (`--tests`), 99 Tests grün; Broadway-Screenshots
+  `~/.cache/gnome-lex/shots/pu*.png` (echte Prüfung: BGB und ZPO neu).
+  - Statt eines Toasts je Gesetz erscheint nach der Prüfung genau eine
+    Meldung (`show_update_toast`, ersetzt eine ältere): bei einem Gesetz
+    „Neue Fassung: BGB, …“ mit „Aktualisieren“, bei mehreren „Neue Fassungen
+    für n Gesetze: BGB, ZPO, … und k weitere“ mit „Anzeigen“
+    (`win.download-center`). Fehler der manuellen Prüfung ebenfalls in einem
+    Toast.
+  - Ausstehende Fassungen: `pending_updates` (`PendingUpdate {slug, stand}`
+    in `download_center.rs`), persistiert in GSettings `pending-updates`
+    (`slug<Tab>stand`), entfernt bei erfolgreichem Import oder „aktuell“.
+    Das Hauptmenü bekommt im Abschnitt `updates_section` (TemplateChild
+    `gio::Menu`) vorn den Eintrag „Neue Fassungen verfügbar (n) …“
+    (`refresh_update_menu`). Download-Center: Gruppe „Neue Fassungen“ mit
+    „Alle aktualisieren“ (`win.update-all`): Warteschlange `update_queue`,
+    Ergebnis in `UpdateBatch`, am Ende ein Sammel-Toast statt eines je Import.
+  - Unter Broadway erscheinen `Adw.Dialog`s nur mit dauerhaft verbundenem
+    Browser (`chromium-browser --headless --remote-debugging-port=… &`).
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit
