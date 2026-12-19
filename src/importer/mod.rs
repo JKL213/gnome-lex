@@ -151,7 +151,8 @@ pub fn extract_xml(zip_bytes: &[u8]) -> Result<String, ImportError> {
         let mut file = archive
             .by_index(i)
             .map_err(|e| ImportError::Zip(e.to_string()))?;
-        if file.name().to_ascii_lowercase().ends_with(".xml") {
+        let name = file.name().map_err(|e| ImportError::Zip(e.to_string()))?;
+        if name.to_ascii_lowercase().ends_with(".xml") {
             let mut buf = String::new();
             file.read_to_string(&mut buf)
                 .map_err(|e| ImportError::Zip(e.to_string()))?;
@@ -398,7 +399,7 @@ mod tests {
             let opts = zip::write::SimpleFileOptions::default();
             w.start_file("readme.txt", opts).unwrap();
             w.write_all(b"hi").unwrap();
-            w.start_file("BJNR001950896.xml", opts).unwrap();
+            w.start_file("BJNR001950896.XML", opts).unwrap();
             w.write_all("<dokumente doknr=\"X\"/>".as_bytes()).unwrap();
             w.finish().unwrap();
         }
