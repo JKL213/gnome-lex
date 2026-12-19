@@ -84,6 +84,7 @@ pub struct AnkiCard {
 /// Ein Stapel eines Pakets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnkiDeck {
+    pub anki_id: i64,
     /// Vollständiger Name, Ebenen durch „::“ getrennt.
     pub name: String,
     pub cards: Vec<AnkiCard>,
@@ -324,6 +325,7 @@ fn read_decks(conn: &Connection, fallback_name: &str) -> Result<Vec<AnkiDeck>> {
         decks
             .entry(deck_id)
             .or_insert_with(|| AnkiDeck {
+                anki_id: deck_id,
                 name: deck_name.to_owned(),
                 cards: Vec::new(),
             })
@@ -740,6 +742,7 @@ pub(crate) mod tests {
             ["Schuldrecht BT::Kaufrecht", "Schuldrecht BT::Lücken"]
         );
         let kauf = &decks[0];
+        assert_eq!(kauf.anki_id, 5);
         assert_eq!(kauf.cards.len(), 2);
         assert_eq!(kauf.cards[0].anki_id, 100);
         assert_eq!(kauf.cards[0].front, "Was regelt § 433 BGB?");
@@ -754,6 +757,7 @@ pub(crate) mod tests {
         // Lückentext: Karte 103 liegt in einem Auswahlstapel und gehört
         // über „odid“ zum Stapel „Lücken“.
         let cloze = &decks[1];
+        assert_eq!(cloze.anki_id, 6);
         assert_eq!(cloze.cards.len(), 2);
         assert_eq!(
             cloze.cards[0].front,

@@ -52,7 +52,7 @@ pub fn import_package(
     let mut db = Database::open(db_path)?;
     let mut summary = ImportSummary::default();
     for deck in &decks {
-        let report = db.import_deck(&deck.name, &source, &deck.cards, today)?;
+        let report = db.import_anki_deck(deck.anki_id, &deck.name, &source, &deck.cards, today)?;
         summary.decks += 1;
         summary.added += report.added;
         summary.updated += report.updated;

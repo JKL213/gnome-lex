@@ -7,6 +7,7 @@
 
 mod cards;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -215,11 +216,21 @@ impl Database {
             .optional()
     }
 
-    /// Ersetzt ein Gesetz vollständig durch den geparsten Stand und liefert
-    /// die Gesetzes-ID. Annotationen bleiben erhalten (sie sind über die
-    /// Normbezeichnung verankert) und werden anschließend neu verankert.
-    pub fn replace_law(&mut self, slug: &str, parsed: &ParsedLaw) -> Result<i64> {
-        let tx = self.conn.transaction()?;
+    /// Gesetz, Volltextindex und Anker bilden gemeinsam eine Fassung.
+    pub fn replace_law(&mut self, slug: &str, parsed: &ParsedLaw) -> Result<(i64, ReanchorReport)> {
+        // Die Lese- und Schreibmethoden zur Neuverankerung nutzen dieselbe Verbindung.
+        let tx = self.conn.unchecked_transaction()?;
+        let old_texts = {
+            let mut stmt = tx.prepare(
+                "SELECT a.id, p.text FROM annotations a
+                 JOIN laws l ON l.slug = a.law
+                 JOIN norms n ON n.law_id = l.id AND n.enbez = a.norm
+                 JOIN paragraphs p ON p.norm_id = n.id AND p.idx = a.paragraph
+                 WHERE a.law = ?1 AND a.quote <> '' AND a.orphaned = 0",
+            )?;
+            let rows = stmt.query_map([slug], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<HashMap<i64, String>>>()?
+        };
         if let Some(old_id) = tx
             .query_row("SELECT id FROM laws WHERE slug = ?1", [slug], |r| {
                 r.get::<_, i64>(0)
@@ -312,8 +323,9 @@ impl Database {
                 fts_stmt.execute(params![n.enbez, n.titel, body, norm_id, law_id])?;
             }
         }
+        let report = self.reanchor_law(slug, &old_texts)?;
         tx.commit()?;
-        Ok(law_id)
+        Ok((law_id, report))
     }
 
     // ------------------------------------------------------------------
@@ -798,7 +810,11 @@ impl Database {
     }
 
     /// Verankert alle Annotationen eines Gesetzes neu, z. B. nach einem Update.
-    pub fn reanchor_law(&mut self, law_slug: &str) -> Result<ReanchorReport> {
+    fn reanchor_law(
+        &self,
+        law_slug: &str,
+        old_texts: &HashMap<i64, String>,
+    ) -> Result<ReanchorReport> {
         let Some(law) = self.law_by_slug(law_slug)? else {
             return Ok(ReanchorReport::default());
         };
@@ -806,7 +822,8 @@ impl Database {
         let mut report = ReanchorReport::default();
         for mut a in annotations {
             let was_orphaned = a.orphaned;
-            let outcome = self.reanchor_one(law.id, &mut a)?;
+            let outcome =
+                self.reanchor_one(law.id, old_texts.get(&a.id).map(String::as_str), &mut a)?;
             match outcome {
                 Anchor::Unchanged => {
                     if was_orphaned {
@@ -842,7 +859,7 @@ impl Database {
     pub fn reanchor_all(&mut self) -> Result<ReanchorReport> {
         let mut total = ReanchorReport::default();
         for law in self.laws()? {
-            let r = self.reanchor_law(&law.slug)?;
+            let r = self.reanchor_law(&law.slug, &HashMap::new())?;
             total.unchanged += r.unchanged;
             total.moved += r.moved;
             total.orphaned += r.orphaned;
@@ -851,7 +868,7 @@ impl Database {
         Ok(total)
     }
 
-    fn reanchor_one(&self, law_id: i64, a: &mut Annotation) -> Result<Anchor> {
+    fn reanchor_one(&self, law_id: i64, old: Option<&str>, a: &mut Annotation) -> Result<Anchor> {
         let Some(norm_id) = self.norm_id_by_enbez(law_id, &a.norm)? else {
             return Ok(Anchor::Orphaned);
         };
@@ -862,27 +879,48 @@ impl Database {
         let paragraphs = self.paragraphs(norm_id)?;
         let quote = a.quote.as_str();
 
-        let text_of = |idx: i64| paragraphs.iter().find(|p| p.0 == idx).map(|p| p.2.as_str());
-
-        if let Some(text) = text_of(a.paragraph) {
-            if char_slice(text, a.start, a.end) == Some(quote) {
+        let old = old.filter(|text| char_slice(text, a.start, a.end) == Some(quote));
+        let current = paragraphs
+            .iter()
+            .find(|p| p.0 == a.paragraph)
+            .map(|p| p.2.as_str());
+        if let Some(text) = current {
+            if old.is_none_or(|before| before == text)
+                && !a.orphaned
+                && char_slice(text, a.start, a.end) == Some(quote)
+            {
                 return Ok(Anchor::Unchanged);
             }
-            if let Some(pos) = find_char_pos(text, quote) {
-                a.start = pos as i64;
-                a.end = (pos + quote.chars().count()) as i64;
-                return Ok(Anchor::Moved);
-            }
         }
-        for (idx, _, text) in &paragraphs {
-            if let Some(pos) = find_char_pos(text, quote) {
-                a.paragraph = *idx;
-                a.start = pos as i64;
-                a.end = (pos + quote.chars().count()) as i64;
-                return Ok(Anchor::Moved);
-            }
+
+        // Bei mehreren Treffern muss der bisherige Kontext das Zitat eindeutig
+        // bestimmen. Auch eine Einfügung vor dem Zitat kann dessen Offset ändern.
+        let mut matches = paragraphs
+            .iter()
+            .flat_map(|(idx, _, text)| quote_positions(text, quote).map(move |pos| (*idx, pos)));
+        let Some(first) = matches.next() else {
+            return Ok(Anchor::Orphaned);
+        };
+        let (paragraph, pos) = if matches.next().is_none()
+            && old.is_none_or(|text| quote_positions(text, quote).nth(1).is_none())
+        {
+            first
+        } else {
+            let Some((before, after)) = old.zip(current) else {
+                return Ok(Anchor::Orphaned);
+            };
+            let Some(pos) = contextual_position(before, after, a.start as usize, quote) else {
+                return Ok(Anchor::Orphaned);
+            };
+            (a.paragraph, pos)
+        };
+        if (paragraph, pos as i64) == (a.paragraph, a.start) {
+            return Ok(Anchor::Unchanged);
         }
-        Ok(Anchor::Orphaned)
+        a.paragraph = paragraph;
+        a.start = pos as i64;
+        a.end = a.start + quote.chars().count() as i64;
+        Ok(Anchor::Moved)
     }
 }
 
@@ -951,9 +989,25 @@ fn char_slice(text: &str, start: i64, end: i64) -> Option<&str> {
     text.get(s..e)
 }
 
-fn find_char_pos(text: &str, needle: &str) -> Option<usize> {
-    let byte = text.find(needle)?;
-    Some(text[..byte].chars().count())
+// Auch überlappende Treffer zählen, Offsets sind Zeichen statt Bytes.
+fn quote_positions<'a>(text: &'a str, quote: &'a str) -> impl Iterator<Item = usize> + 'a {
+    text.char_indices()
+        .enumerate()
+        .filter_map(move |(pos, (byte, _))| text[byte..].starts_with(quote).then_some(pos))
+}
+
+fn contextual_position(old: &str, new: &str, start: usize, quote: &str) -> Option<usize> {
+    let byte = old.char_indices().nth(start)?.0;
+    let prefix = &old[..byte + quote.len()];
+    let suffix = &old[byte..];
+    // Unveränderter Absatzanfang bzw. unverändertes Absatzende. Wenn beide
+    // auf verschiedene Vorkommen deuten, ist die Zuordnung unsicher.
+    let left = new.starts_with(prefix).then_some(start);
+    let right = new.strip_suffix(suffix).map(|s| s.chars().count());
+    match (left, right) {
+        (Some(l), Some(r)) if l != r => None,
+        _ => left.or(right),
+    }
 }
 
 /// Zerlegt die Eingabe der Schnellsuche. `abbrevs` sind die bekannten
@@ -1214,10 +1268,10 @@ mod tests {
     #[test]
     fn quick_search_across_laws() {
         let mut db = Database::open_in_memory().unwrap();
-        let bgb = db
+        let (bgb, _) = db
             .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
             .unwrap();
-        let zpo = db.replace_law("zpo", &second_law()).unwrap();
+        let (zpo, _) = db.replace_law("zpo", &second_law()).unwrap();
 
         // Nummer ohne Gesetz: exakter Treffer zuerst, bevorzugtes Gesetz vorn.
         let hits = db.quick_search("43", Some(zpo), 10).unwrap();
@@ -1247,7 +1301,7 @@ mod tests {
     #[test]
     fn unit_path_and_norm_note() {
         let mut db = Database::open_in_memory().unwrap();
-        let law_id = db.replace_law("bgb", &sample_law("(2) Egal.")).unwrap();
+        let (law_id, _) = db.replace_law("bgb", &sample_law("(2) Egal.")).unwrap();
         let norm = db.norm_by_enbez(law_id, "§ 1").unwrap().unwrap();
         let path = db.unit_path(norm.info.unit_id).unwrap();
         let labels: Vec<&str> = path.iter().map(|u| u.bez.as_str()).collect();
@@ -1275,7 +1329,7 @@ mod tests {
     #[test]
     fn import_and_query() {
         let mut db = Database::open_in_memory().unwrap();
-        let law_id = db
+        let (law_id, _) = db
             .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
             .unwrap();
         let law = db.law_by_slug("bgb").unwrap().unwrap();
@@ -1305,7 +1359,7 @@ mod tests {
     #[test]
     fn fulltext_search() {
         let mut db = Database::open_in_memory().unwrap();
-        let law_id = db
+        let (law_id, _) = db
             .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
             .unwrap();
         let hits = db.search(Some(law_id), "käufer", 10).unwrap();
@@ -1329,18 +1383,14 @@ mod tests {
         );
     }
 
-    #[test]
-    fn annotations_roundtrip_and_reanchor() {
-        let mut db = Database::open_in_memory().unwrap();
-        db.replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
-            .unwrap();
-        let a = Annotation {
+    fn buyer_highlight(start: i64) -> Annotation {
+        Annotation {
             id: 0,
             law: "bgb".into(),
             norm: "§ 433".into(),
             paragraph: 2,
-            start: 8,
-            end: 14,
+            start,
+            end: start + 6,
             quote: "Käufer".into(),
             kind: AnnotationKind::Highlight,
             color: Some("yellow".into()),
@@ -1349,7 +1399,82 @@ mod tests {
             created: String::new(),
             modified: String::new(),
             orphaned: false,
-        };
+        }
+    }
+
+    #[test]
+    fn repeated_quote_tracks_the_original_context() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.replace_law("bgb", &sample_law("(2) Käufer, Käufer zahlt."))
+            .unwrap();
+        let id = db.insert_annotation(&buyer_highlight(12)).unwrap();
+        let (_, report) = db
+            .replace_law("bgb", &sample_law("(2) Nun Käufer, Käufer zahlt."))
+            .unwrap();
+        assert_eq!(report.moved, 1);
+        let moved = db.annotation(id).unwrap().unwrap();
+        assert_eq!((moved.start, moved.end), (16, 22));
+        assert!(!moved.orphaned);
+    }
+
+    #[test]
+    fn conflicting_contexts_leave_quote_orphaned() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
+            .unwrap();
+        let id = db.insert_annotation(&buyer_highlight(8)).unwrap();
+        let (_, report) = db
+            .replace_law("bgb", &sample_law("(2) Der Käufer und der Käufer zahlt."))
+            .unwrap();
+        assert_eq!(report.orphaned, 1);
+        assert!(db.annotation(id).unwrap().unwrap().orphaned);
+    }
+
+    #[test]
+    fn failed_second_anchor_rolls_back_law_index_and_first_anchor() {
+        let mut db = Database::open_in_memory().unwrap();
+        let (law, _) = db
+            .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
+            .unwrap();
+        let norm = db.norm_id_by_enbez(law, "§ 433").unwrap().unwrap();
+        let original = db.paragraphs(norm).unwrap();
+        let first = db.insert_annotation(&buyer_highlight(8)).unwrap();
+        let second = db
+            .insert_annotation(&Annotation {
+                start: 15,
+                end: 20,
+                quote: "zahlt".into(),
+                ..buyer_highlight(8)
+            })
+            .unwrap();
+        db.conn
+            .execute_batch(
+                "CREATE TRIGGER fail_second BEFORE UPDATE ON annotations
+            WHEN OLD.quote = 'zahlt' AND EXISTS (SELECT 1 FROM annotations WHERE start = 12)
+            BEGIN SELECT RAISE(ABORT, 'second anchor'); END;",
+            )
+            .unwrap();
+        let mut new_law = sample_law("(2) Nun der Käufer zahlt.");
+        new_law.meta.stand = Some("Stand B".into());
+        let err = db.replace_law("bgb", &new_law).unwrap_err();
+        assert!(err.to_string().contains("second anchor"));
+        assert_eq!(
+            db.law_by_slug("bgb").unwrap().unwrap().stand.as_deref(),
+            Some("Stand A")
+        );
+        assert_eq!(db.paragraphs(norm).unwrap(), original);
+        assert!(db.search(Some(law), "Nun", 10).unwrap().is_empty());
+        assert_eq!(db.search(Some(law), "Käufer", 10).unwrap().len(), 1);
+        assert_eq!(db.annotation(first).unwrap().unwrap().start, 8);
+        assert_eq!(db.annotation(second).unwrap().unwrap().start, 15);
+    }
+
+    #[test]
+    fn annotations_roundtrip_and_reanchor() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
+            .unwrap();
+        let a = buyer_highlight(8);
         let id = db.insert_annotation(&a).unwrap();
         let bookmark = Annotation {
             kind: AnnotationKind::Bookmark,
@@ -1364,9 +1489,9 @@ mod tests {
         assert_eq!(db.annotations_for_norm("bgb", "§ 433").unwrap().len(), 2);
 
         // Text verschiebt sich: Wortlaut wird wiedergefunden.
-        db.replace_law("bgb", &sample_law("(2) Nun zahlt der Käufer."))
+        let (_, report) = db
+            .replace_law("bgb", &sample_law("(2) Nun zahlt der Käufer."))
             .unwrap();
-        let report = db.reanchor_law("bgb").unwrap();
         assert_eq!(report.moved, 1);
         assert_eq!(report.unchanged, 1);
         let moved = db.annotation(id).unwrap().unwrap();
@@ -1375,16 +1500,16 @@ mod tests {
         assert!(!moved.orphaned);
 
         // Wortlaut verschwindet: verwaist.
-        db.replace_law("bgb", &sample_law("(2) Der Erwerber zahlt."))
+        let (_, report) = db
+            .replace_law("bgb", &sample_law("(2) Der Erwerber zahlt."))
             .unwrap();
-        let report = db.reanchor_law("bgb").unwrap();
         assert_eq!(report.orphaned, 1);
         assert!(db.annotation(id).unwrap().unwrap().orphaned);
 
         // Wortlaut kehrt zurück: wiederhergestellt.
-        db.replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
+        let (_, report) = db
+            .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
             .unwrap();
-        let report = db.reanchor_law("bgb").unwrap();
         assert_eq!(report.recovered, 1);
 
         // Export / Import
@@ -1420,6 +1545,6 @@ mod tests {
         assert_eq!(char_slice("Käufer zahlt", 7, 12), Some("zahlt"));
         assert_eq!(char_slice("abc", 2, 5), Some("c"));
         assert_eq!(char_slice("abc", 5, 6), None);
-        assert_eq!(find_char_pos("Käufer zahlt", "zahlt"), Some(7));
+        assert_eq!(quote_positions("Käufer zahlt", "zahlt").next(), Some(7));
     }
 }

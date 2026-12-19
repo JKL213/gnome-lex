@@ -3,8 +3,10 @@
 
 //! Karteikarten in der Datenbank: Stapel, Karten und ihr Lernstand.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::NaiveDate;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::params;
 
 use super::{Database, Result};
 use crate::cards::anki::AnkiCard;
@@ -17,6 +19,11 @@ CREATE TABLE IF NOT EXISTS card_decks (
     source TEXT NOT NULL,
     color TEXT NOT NULL,
     imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS deck_origins (
+    deck_id INTEGER PRIMARY KEY REFERENCES card_decks(id) ON DELETE CASCADE,
+    anki_id INTEGER NOT NULL,
+    original_name TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS cards (
     id INTEGER PRIMARY KEY,
@@ -66,11 +73,12 @@ fn row_to_card(row: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
 }
 
 impl Database {
-    /// Legt einen Stapel an oder aktualisiert den gleichnamigen: Karten
+    /// Legt einen Stapel an oder aktualisiert einen früheren Import. Karten
     /// werden an ihrer Paket-ID wiedererkannt und behalten ihren Lernstand,
     /// neue Karten beginnen im ersten Fach und sind sofort fällig.
-    pub fn import_deck(
+    pub fn import_anki_deck(
         &mut self,
+        anki_id: i64,
         name: &str,
         source: &str,
         cards: &[AnkiCard],
@@ -78,11 +86,45 @@ impl Database {
     ) -> Result<DeckImport> {
         let tx = self.conn.transaction()?;
         let now = chrono::Local::now().to_rfc3339();
-        let existing: Option<i64> = tx
-            .query_row("SELECT id FROM card_decks WHERE name = ?1", [name], |r| {
-                r.get(0)
-            })
-            .optional()?;
+        // Paketnamen können wechseln, die Standard-Stapel-ID kann in
+        // unabhängigen Sammlungen vorkommen. Nur bei gemeinsamen Karten
+        // und eindeutigem Stapel darf ein Import alte Karten entfernen.
+        // Für Altbestände ohne Herkunft ist der Anzeigename der Originalname.
+        let incoming: HashSet<_> = cards.iter().map(|card| card.anki_id).collect();
+        let existing = {
+            let mut stmt = tx.prepare(
+                "SELECT d.id, c.anki_id FROM card_decks d
+                 LEFT JOIN deck_origins o ON o.deck_id = d.id
+                 JOIN cards c ON c.deck_id = d.id
+                 WHERE COALESCE(o.original_name, d.name) = ?1
+                   AND (o.anki_id IS NULL OR o.anki_id = ?2)",
+            )?;
+            let mut rows = stmt.query(params![name, anki_id])?;
+            let mut candidates = HashMap::<i64, HashSet<i64>>::new();
+            while let Some(row) = rows.next()? {
+                candidates
+                    .entry(row.get(0)?)
+                    .or_default()
+                    .insert(row.get(1)?);
+            }
+            // Ein früher separat importierter Mischstapel muss auch dann
+            // wiedererkannt werden, wenn seine Karten in mehreren Stapeln liegen.
+            let mut matching = candidates
+                .iter()
+                .filter(|(_, ids)| !ids.is_disjoint(&incoming));
+            let first = matching.next();
+            if matching.next().is_none() {
+                first.map(|(&id, _)| id)
+            } else {
+                let mut exact = candidates.iter().filter(|(_, ids)| **ids == incoming);
+                let found = exact.next().map(|(&id, _)| id);
+                if exact.next().is_none() {
+                    found
+                } else {
+                    None
+                }
+            }
+        };
         let deck_id = match existing {
             Some(id) => {
                 tx.execute(
@@ -92,6 +134,13 @@ impl Database {
                 id
             }
             None => {
+                let mut display_name = name.to_owned();
+                let mut suffix = 2;
+                let mut taken = tx.prepare("SELECT 1 FROM card_decks WHERE name = ?1")?;
+                while taken.exists([&display_name])? {
+                    display_name = format!("{name} ({suffix})");
+                    suffix += 1;
+                }
                 // Farben reihum, damit benachbarte Stapel sich unterscheiden.
                 let count: i64 =
                     tx.query_row("SELECT COUNT(*) FROM card_decks", [], |r| r.get(0))?;
@@ -99,11 +148,16 @@ impl Database {
                 tx.execute(
                     "INSERT INTO card_decks (name, source, color, imported_at)
                      VALUES (?1, ?2, ?3, ?4)",
-                    params![name, source, color, now],
+                    params![display_name, source, color, now],
                 )?;
                 tx.last_insert_rowid()
             }
         };
+        tx.execute(
+            "INSERT INTO deck_origins (deck_id, anki_id, original_name) VALUES (?1, ?2, ?3)
+             ON CONFLICT(deck_id) DO NOTHING",
+            params![deck_id, anki_id, name],
+        )?;
         let mut report = DeckImport {
             deck_id,
             ..Default::default()
@@ -271,6 +325,19 @@ mod tests {
     use super::*;
     use crate::cards::{schedule, Rating};
 
+    impl Database {
+        /// Teststapel ohne eigene Kennung verwenden die Anki-Standard-ID.
+        pub(crate) fn import_deck(
+            &mut self,
+            name: &str,
+            source: &str,
+            cards: &[AnkiCard],
+            today: NaiveDate,
+        ) -> Result<DeckImport> {
+            self.import_anki_deck(1, name, source, cards, today)
+        }
+    }
+
     fn anki(id: i64, front: &str) -> AnkiCard {
         AnkiCard {
             anki_id: id,
@@ -343,6 +410,80 @@ mod tests {
         db.reset_deck(deck, day(4)).expect("Zurücksetzen");
         let info = db.card_deck(deck, day(4)).expect("Stapel").expect("da");
         assert_eq!((info.boxes, info.due), ([2, 0, 0, 0, 0], 2));
+    }
+
+    #[test]
+    fn independent_decks_keep_their_cards_and_progress() {
+        let mut db = Database::open_in_memory().unwrap();
+        let import = |db: &mut Database, did, cid, source: &str| {
+            db.import_anki_deck(did, "Stapel", source, &[anki(cid, source)], day(1))
+                .unwrap()
+                .deck_id
+        };
+        let first = import(&mut db, 1, 10, "a.apkg");
+        let card = db.deck_cards(first).unwrap().remove(0);
+        db.apply_rating(
+            &RatingOutcome {
+                card_id: card.id,
+                rating: Rating::Known,
+                old_box: 1,
+                new_box: 2,
+                due: day(2),
+            },
+            day(1),
+        )
+        .unwrap();
+        // Selbst Standard-ID, Stapelname und Dateiname können gleich sein.
+        let second = import(&mut db, 1, 20, "a.apkg");
+        assert_ne!(first, second);
+        assert_eq!(import(&mut db, 1, 20, "b.apkg"), second);
+        let third = import(&mut db, 2, 10, "c.apkg");
+        assert_ne!(third, first);
+        assert_eq!(db.card_decks(day(1)).unwrap().len(), 3);
+        let saved = db.deck_cards(first).unwrap().remove(0);
+        assert_eq!((saved.id, saved.box_no, saved.reviews), (card.id, 2, 1));
+        assert_eq!(saved.front, "a.apkg");
+        assert_eq!(db.deck_cards(second).unwrap()[0].front, "b.apkg");
+    }
+
+    #[test]
+    fn ambiguous_import_keeps_both_originals_and_can_be_repeated() {
+        let mut db = Database::open_in_memory().unwrap();
+        let cards = [anki(1, "A"), anki(2, "B")];
+        let mut import = |slice: &[AnkiCard]| {
+            db.import_deck("Stapel", "a.apkg", slice, day(1))
+                .unwrap()
+                .deck_id
+        };
+        let first = import(&cards[..1]);
+        let second = import(&cards[1..]);
+        let combined = import(&cards);
+        assert_ne!(combined, first);
+        assert_ne!(combined, second);
+        assert_eq!(import(&cards), combined);
+        assert_eq!(import(&cards[..1]), first);
+        assert_eq!(db.card_decks(day(1)).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn legacy_deck_acquires_origin_without_losing_cards() {
+        let mut db = Database::open_in_memory().unwrap();
+        let cards = [anki(10, "A")];
+        let first = db
+            .import_anki_deck(5, "Alt", "a.apkg", &cards, day(1))
+            .unwrap();
+        db.conn.execute("DELETE FROM deck_origins", []).unwrap();
+        let again = db
+            .import_anki_deck(5, "Alt", "b.apkg", &cards, day(2))
+            .unwrap();
+        assert_eq!(again.deck_id, first.deck_id);
+        assert_eq!(again.updated, 1);
+        assert_ne!(
+            db.import_anki_deck(6, "Alt", "c.apkg", &cards, day(2))
+                .unwrap()
+                .deck_id,
+            first.deck_id
+        );
     }
 
     #[test]
