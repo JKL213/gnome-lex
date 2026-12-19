@@ -1,16 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Gnome Lex
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Import von Gesetzen: Download des XML-Archivs von gesetze-im-internet.de,
-//! Entpacken, Parsen und Schreiben in die Datenbank sowie die Prüfung auf
-//! neue Fassungen.
+//! Import und Aktualisierung von Bundesrecht (XML-Archive) und Landesrecht
+//! (strukturierte Markdown-Dateien).
 //!
 //! Der Download läuft asynchron über `soup3` im Hauptkontext, die
 //! blockierenden Schritte (Entpacken, Parsen, Datenbank) laufen in
 //! [`gio::spawn_blocking`]. Die Oberfläche bekommt den Fortschritt über
 //! einen Callback ([`Progress`]).
 
+mod landesrecht;
 pub mod xml;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceFormat {
+    FederalXmlZip,
+    StateMarkdown {
+        portal: &'static str,
+        minimum_norms: usize,
+    },
+}
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -27,12 +36,14 @@ use xml::ParsedLawMeta;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source {
     /// Interner Schlüssel (z. B. `bgb`), zugleich `slug` in der Datenbank
-    /// und Pfadbestandteil auf gesetze-im-internet.de.
+    /// und Bestandteil des Downloadpfades.
     pub slug: &'static str,
     /// Übliches Kürzel.
     pub abbrev: &'static str,
     /// Anzeigename.
     pub name: &'static str,
+    pub jurisdiction: &'static str,
+    pub format: SourceFormat,
 }
 
 impl Source {
@@ -41,17 +52,50 @@ impl Source {
         SOURCES.iter().find(|s| s.slug == slug)
     }
 
-    /// Adresse des XML-Archivs.
+    /// Adresse des XML-Archivs oder des Landesgesetzes.
     pub fn url(&self) -> String {
+        if matches!(self.format, SourceFormat::StateMarkdown { .. }) {
+            return format!(
+                "https://raw.githubusercontent.com/Gesetze-fuer-KI/landesrecht-{}/main/{}/{}.md",
+                self.jurisdiction.to_lowercase(),
+                &self.slug[3..5],
+                self.slug
+            );
+        }
         format!("https://www.gesetze-im-internet.de/{}/xml.zip", self.slug)
     }
 }
 
 const fn src(slug: &'static str, abbrev: &'static str, name: &'static str) -> Source {
-    Source { slug, abbrev, name }
+    Source {
+        slug,
+        abbrev,
+        name,
+        jurisdiction: "DE",
+        format: SourceFormat::FederalXmlZip,
+    }
 }
 
-/// Bekannte Gesetzesquellen (Slugs wie auf gesetze-im-internet.de).
+const fn state(
+    slug: &'static str,
+    abbrev: &'static str,
+    name: &'static str,
+    jurisdiction: &'static str,
+    portal: &'static str,
+    minimum_norms: usize,
+) -> Source {
+    Source {
+        slug,
+        abbrev,
+        name,
+        jurisdiction,
+        format: SourceFormat::StateMarkdown {
+            portal,
+            minimum_norms,
+        },
+    }
+}
+/// Der geprüfte Mindestbestand schützt vor abgeschnittenen Exporten.
 pub const SOURCES: &[Source] = &[
     src("bgb", "BGB", "Bürgerliches Gesetzbuch"),
     src("bgbeg", "EGBGB", "Einführungsgesetz zum Bürgerlichen Gesetzbuche"),
@@ -87,6 +131,22 @@ pub const SOURCES: &[Source] = &[
     src("gkg_2004", "GKG", "Gerichtskostengesetz"),
     src("beurkg", "BeurkG", "Beurkundungsgesetz"),
     src("wogg", "WoGG", "Wohngeldgesetz"),
+    state("by-bayverf", "BV", "Verfassung des Freistaates Bayern", "BY", "www.gesetze-bayern.de", 195),
+    state("by-baybo", "BayBO", "Bayerische Bauordnung", "BY", "www.gesetze-bayern.de", 97),
+    state("by-baypag", "PAG", "Polizeiaufgabengesetz", "BY", "www.gesetze-bayern.de", 110),
+    state("by-baygo", "GO", "Gemeindeordnung", "BY", "www.gesetze-bayern.de", 135),
+    state("bb-212792", "VerfBbg", "Verfassung des Landes Brandenburg", "BB", "bravors.brandenburg.de", 120),
+    state("bb-240062", "BbgBO", "Brandenburgische Bauordnung", "BB", "bravors.brandenburg.de", 102),
+    state("bb-212880", "BbgPolG", "Brandenburgisches Polizeigesetz", "BB", "bravors.brandenburg.de", 114),
+    state("bb-257772", "BbgKVerf", "Brandenburgische Kommunalverfassung", "BB", "bravors.brandenburg.de", 143),
+    state("nw-26486", "Verf NRW", "Verfassung für das Land Nordrhein-Westfalen", "NW", "recht.nrw.de", 98),
+    state("nw-32203", "BauO NRW", "Landesbauordnung 2018", "NW", "recht.nrw.de", 96),
+    state("nw-28315", "PolG NRW", "Polizeigesetz des Landes Nordrhein-Westfalen", "NW", "recht.nrw.de", 91),
+    state("nw-28849", "GO NRW", "Gemeindeordnung für das Land Nordrhein-Westfalen", "NW", "recht.nrw.de", 149),
+    state("sn-3975", "SächsVerf", "Verfassung des Freistaates Sachsen", "SN", "www.revosax.sachsen.de", 131),
+    state("sn-1779", "SächsBO", "Sächsische Bauordnung", "SN", "www.revosax.sachsen.de", 97),
+    state("sn-18193", "SächsPVDG", "Sächsisches Polizeivollzugsdienstgesetz", "SN", "www.revosax.sachsen.de", 124),
+    state("sn-2754", "SächsGemO", "Sächsische Gemeindeordnung", "SN", "www.revosax.sachsen.de", 150),
 ];
 
 /// Slug des Standardgesetzes (für Tests).
@@ -101,6 +161,7 @@ const TIMEOUT_SECONDS: u32 = 60;
 
 #[derive(Debug)]
 pub enum ImportError {
+    StateFormat,
     Zip(String),
     Xml(xml::XmlError),
     Db(rusqlite::Error),
@@ -115,6 +176,11 @@ pub enum ImportError {
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            ImportError::StateFormat => write!(
+                f,
+                "{}",
+                gettextrs::gettext("Unvollständige oder ungültige Landesgesetzdatei")
+            ),
             ImportError::Zip(s) => write!(f, "ZIP-Fehler: {s}"),
             ImportError::Xml(e) => write!(f, "{e}"),
             ImportError::Db(e) => write!(f, "Datenbankfehler: {e}"),
@@ -176,7 +242,9 @@ pub struct ImportReport {
 /// Parst das XML und schreibt das Gesetz in die Datenbank unter `db_path`.
 /// Blockierend; für den Aufruf aus der Oberfläche in `gio::spawn_blocking` kapseln.
 pub fn import_xml(db_path: &Path, slug: &str, xml: &str) -> Result<ImportReport, ImportError> {
-    let parsed = xml::parse_law(xml)?;
+    save(db_path, slug, xml::parse_law(xml)?)
+}
+fn save(db_path: &Path, slug: &str, parsed: xml::ParsedLaw) -> Result<ImportReport, ImportError> {
     let mut db = Database::open(db_path)?;
     let (law_id, reanchored) = db.replace_law(slug, &parsed)?;
     Ok(ImportReport {
@@ -226,7 +294,7 @@ pub async fn download(
         .map(|h| h.content_length())
         .filter(|len| *len > 0)
         .map(|len| len as u64);
-    let mut buf = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut buf = Vec::with_capacity(total.unwrap_or(0).min(16 * 1024 * 1024) as usize);
     progress(0, total);
     loop {
         let bytes = stream
@@ -258,9 +326,11 @@ pub async fn install_law(
     .await?;
     progress(Progress::Importing);
     let slug = slug.to_owned();
-    run_blocking(move || {
-        let xml = extract_xml(&bytes)?;
-        import_xml(&db_path, &slug, &xml)
+    run_blocking(move || match source.format {
+        SourceFormat::FederalXmlZip => import_xml(&db_path, &slug, &extract_xml(&bytes)?),
+        SourceFormat::StateMarkdown { .. } => {
+            save(&db_path, &slug, landesrecht::parse(source, &bytes)?)
+        }
     })
     .await
 }
@@ -289,10 +359,16 @@ pub async fn check_update(
     mut progress: impl FnMut(Progress),
 ) -> Result<UpdateCheck, ImportError> {
     let source = Source::by_slug(slug).ok_or_else(|| ImportError::UnknownSource(slug.into()))?;
-    let slug_owned = slug.to_owned();
-    let path = db_path.clone();
-    let installed = run_blocking(move || -> Result<Option<LawInfo>, ImportError> {
-        Ok(Database::open(&path)?.law_by_slug(&slug_owned)?)
+    let (installed, previous_hash) = run_blocking(move || {
+        let db = Database::open(&db_path)?;
+        let installed = db.law_by_slug(source.slug)?;
+        let hash =
+            if installed.is_some() && matches!(source.format, SourceFormat::StateMarkdown { .. }) {
+                db.content_hash(source.slug)?
+            } else {
+                None
+            };
+        Ok((installed, hash))
     })
     .await?;
     let Some(installed) = installed else {
@@ -304,11 +380,14 @@ pub async fn check_update(
     .await?;
     progress(Progress::Importing);
     let remote = run_blocking(move || -> Result<ParsedLawMeta, ImportError> {
-        let xml = extract_xml(&bytes)?;
-        Ok(xml::parse_meta(&xml)?)
+        match source.format {
+            SourceFormat::FederalXmlZip => Ok(xml::parse_meta(&extract_xml(&bytes)?)?),
+            SourceFormat::StateMarkdown { .. } => Ok(landesrecht::parse(source, &bytes)?.meta),
+        }
     })
     .await?;
-    if version_differs(&installed, &remote) {
+    let changed = version_differs(&installed, &remote) || remote.content_hash != previous_hash;
+    if changed {
         Ok(UpdateCheck::Available {
             installed,
             remote: Box::new(remote),

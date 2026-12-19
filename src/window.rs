@@ -1861,11 +1861,13 @@ impl LexWindow {
     fn offer_law_download(&self, key: &LawKey) {
         let abbrev = match key {
             LawKey::Abbrev(a) => a.clone(),
-            LawKey::Slug(s) => s.to_uppercase(),
+            LawKey::Slug(s) => importer::Source::by_slug(s)
+                .map_or_else(|| s.to_uppercase(), |src| src.abbrev.into()),
         };
-        let source = SOURCES.iter().find(|s| {
+        let mut matches = SOURCES.iter().filter(|s| {
             s.abbrev.eq_ignore_ascii_case(&abbrev) || s.slug.eq_ignore_ascii_case(&abbrev)
         });
+        let source = matches.next().filter(|_| matches.next().is_none());
         let toast = adw::Toast::builder()
             .title(gettext("{law} ist nicht installiert.").replace("{law}", &abbrev))
             .timeout(6)

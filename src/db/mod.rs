@@ -18,7 +18,7 @@ use crate::model::{Annotation, AnnotationKind, LawInfo, LinkTarget, Norm, NormIn
 
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS laws (
@@ -158,14 +158,21 @@ impl Database {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> Result<Self> {
+    fn init(mut conn: Connection) -> Result<Self> {
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(cards::SCHEMA)?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let tx = conn.transaction()?;
+        let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version < SCHEMA_VERSION {
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            tx.execute_batch(
+                "ALTER TABLE laws ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'DE';
+                 ALTER TABLE laws ADD COLUMN source_url TEXT;
+                 ALTER TABLE laws ADD COLUMN content_hash TEXT;",
+            )?;
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
+        tx.commit()?;
         Ok(Self { conn })
     }
 
@@ -202,6 +209,13 @@ impl Database {
                 row_to_law,
             )
             .optional()
+    }
+
+    pub fn content_hash(&self, slug: &str) -> Result<Option<String>> {
+        self.conn
+            .query_row("SELECT content_hash FROM laws WHERE slug=?1", [slug], |r| {
+                r.get(0)
+            })
     }
 
     pub fn law_by_abbrev(&self, abbrev: &str) -> Result<Option<LawInfo>> {
@@ -243,8 +257,9 @@ impl Database {
         let m = &parsed.meta;
         tx.execute(
             "INSERT INTO laws (slug, jurabk, amtabk, title, doknr, builddate, stand, neufassung,
-                               ausfertigung_datum, fundstelle, imported_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                               ausfertigung_datum, fundstelle, imported_at,
+                               jurisdiction, source_url, content_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 slug,
                 m.jurabk,
@@ -257,6 +272,9 @@ impl Database {
                 m.ausfertigung_datum,
                 m.fundstelle,
                 Annotation::now(),
+                crate::importer::Source::by_slug(slug).map_or("DE", |s| s.jurisdiction),
+                m.source_url,
+                m.content_hash,
             ],
         )?;
         let law_id = tx.last_insert_rowid();
@@ -412,11 +430,11 @@ impl Database {
         Ok(title.flatten().filter(|t| !t.trim().is_empty()))
     }
 
-    /// Erste Norm eines Gesetzes mit „§“-Bezeichnung (Einstieg beim Öffnen).
+    /// Erster Paragraph oder Artikel (Einstieg beim Öffnen).
     pub fn first_norm_id(&self, law_id: i64) -> Result<Option<i64>> {
         self.conn
             .query_row(
-                "SELECT id FROM norms WHERE law_id = ?1 AND enbez LIKE '§%' ORDER BY position LIMIT 1",
+                "SELECT id FROM norms WHERE law_id = ?1 AND (enbez LIKE '§%' OR enbez LIKE 'Art %' OR enbez LIKE 'Art. %' OR enbez LIKE 'Artikel %') ORDER BY position LIMIT 1",
                 [law_id],
                 |r| r.get(0),
             )
@@ -583,11 +601,11 @@ impl Database {
         let law_id = query.law.as_deref().and_then(|abbrev| {
             laws.iter()
                 .find(|l| {
-                    l.jurabk.eq_ignore_ascii_case(abbrev)
+                    l.jurabk.to_lowercase() == abbrev
                         || l.slug.eq_ignore_ascii_case(abbrev)
                         || l.amtabk
                             .as_deref()
-                            .is_some_and(|a| a.eq_ignore_ascii_case(abbrev))
+                            .is_some_and(|a| a.to_lowercase() == abbrev)
                 })
                 .map(|l| l.id)
         });
@@ -604,7 +622,7 @@ impl Database {
             let pattern = format!("{}%", enbez.replace(['%', '_'], ""));
             let mut stmt = self.conn.prepare(&format!(
                 "SELECT {COLUMNS} FROM norms n JOIN laws l ON l.id = n.law_id
-                 WHERE (?1 IS NULL OR n.law_id = ?1) AND n.enbez LIKE ?2
+                 WHERE (?1 IS NULL OR n.law_id = ?1) AND replace(replace(n.enbez,'Artikel ','Art '),'Art. ','Art ') LIKE ?2
                    AND n.enbez <> 'Inhaltsübersicht'
                  ORDER BY (n.enbez = ?3 COLLATE NOCASE) DESC, (n.law_id = ?4) DESC,
                           length(n.enbez), l.title, n.position
@@ -634,7 +652,7 @@ impl Database {
         if let Some(law_id) = law_id {
             let mut stmt = self.conn.prepare(&format!(
                 "SELECT {COLUMNS} FROM norms n JOIN laws l ON l.id = n.law_id
-                 WHERE n.law_id = ?1 AND n.enbez LIKE '§%' ORDER BY n.position LIMIT ?2"
+                 WHERE n.law_id = ?1 AND (n.enbez LIKE '§%' OR n.enbez LIKE 'Art %' OR n.enbez LIKE 'Art. %' OR n.enbez LIKE 'Artikel %') ORDER BY n.position LIMIT ?2"
             ))?;
             let rows = stmt.query_map(params![law_id, limit as i64], map)?;
             return rows.collect();
@@ -1288,6 +1306,22 @@ mod tests {
         law.norms[1].titel = Some("Verlust des Ablehnungsrechts".into());
         law.norms[1].doknr = "Z43".into();
         law
+    }
+
+    #[test]
+    fn migrate_existing_law() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("PRAGMA user_version=1; INSERT INTO laws(slug,jurabk,title,doknr,builddate,imported_at) VALUES('bgb','BGB','Test','id','20261201','2026-12-01');").unwrap();
+        let db = Database::init(conn).unwrap();
+        assert_eq!(
+            db.conn
+                .query_row("SELECT jurisdiction FROM laws", [], |row| row
+                    .get::<_, String>(0))
+                .unwrap(),
+            "DE"
+        );
+        assert_eq!(db.content_hash("bgb").unwrap(), None);
     }
 
     #[test]

@@ -1,0 +1,15 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $LexDownloadRow : Adw.ActionRow {
+  [prefix]
+  Image emblem {
+    pixel-size: 20;
+    visible: false;
+  }
+  [suffix]
+  Button download {
+    valign: center;
+    action-name: "win.download";
+  }
+}

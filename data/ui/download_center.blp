@@ -19,6 +19,14 @@ template $LexDownloadCenter : Adw.Dialog {
       }
     }
 
+    [top]
+    SearchEntry search {
+      placeholder-text: _("Gesetz oder Bundesland suchen");
+      margin-start: 12;
+      margin-end: 12;
+      margin-bottom: 8;
+    }
+
     content: Adw.PreferencesPage {
       // Gesetze mit neuer Fassung auf dem Server (nur sichtbar, wenn vorhanden).
       Adw.PreferencesGroup updates_group {
@@ -42,7 +50,43 @@ template $LexDownloadCenter : Adw.Dialog {
 
       Adw.PreferencesGroup available_group {
         title: _("Verfügbar");
-        description: _("Quelle: gesetze-im-internet.de (Bundesministerium der Justiz). Die Texte werden lokal gespeichert.");
+        description: _("Bundesrecht von gesetze-im-internet.de und nichtamtliche Fassungen des Landesrechts. Die Texte werden lokal gespeichert.");
+        Adw.ExpanderRow de_group {
+          title: _("Bundesrecht");
+        }
+        Adw.ExpanderRow by_group {
+          [prefix]
+          Image by_emblem {
+            pixel-size: 24;
+            visible: false;
+          }
+          title: _("Bayern");
+        }
+        Adw.ExpanderRow bb_group {
+          [prefix]
+          Image bb_emblem {
+            pixel-size: 24;
+            visible: false;
+          }
+          title: _("Brandenburg");
+        }
+        Adw.ExpanderRow nw_group {
+          [prefix]
+          Image nw_emblem {
+            pixel-size: 24;
+            visible: false;
+          }
+          title: _("Nordrhein-Westfalen");
+        }
+        Adw.ExpanderRow sn_group {
+          [prefix]
+          Image sn_emblem {
+            pixel-size: 24;
+            visible: false;
+          }
+          title: _("Sachsen");
+        }
+
       }
     };
   };
