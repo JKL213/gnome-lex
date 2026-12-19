@@ -225,7 +225,7 @@ impl Database {
     /// Schreibt das Ergebnis einer Bewertung: neues Fach und Fälligkeit.
     pub fn apply_rating(&self, outcome: &RatingOutcome, today: NaiveDate) -> Result<()> {
         let lapse = i64::from(outcome.rating == crate::cards::Rating::Unknown);
-        self.conn.execute(
+        let changed = self.conn.execute(
             "UPDATE cards SET box = ?2, due = ?3, reviews = reviews + 1,
                     lapses = lapses + ?4, last_review = ?5
              WHERE id = ?1",
@@ -237,6 +237,9 @@ impl Database {
                 date_key(today)
             ],
         )?;
+        if changed == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
         Ok(())
     }
 
