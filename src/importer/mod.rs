@@ -178,8 +178,7 @@ pub struct ImportReport {
 pub fn import_xml(db_path: &Path, slug: &str, xml: &str) -> Result<ImportReport, ImportError> {
     let parsed = xml::parse_law(xml)?;
     let mut db = Database::open(db_path)?;
-    let law_id = db.replace_law(slug, &parsed)?;
-    let reanchored = db.reanchor_law(slug)?;
+    let (law_id, reanchored) = db.replace_law(slug, &parsed)?;
     Ok(ImportReport {
         law_id,
         title: parsed.meta.title.clone(),
