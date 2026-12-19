@@ -494,6 +494,10 @@ impl LexReader {
     /// Schaltet die geteilte Ansicht ein oder aus. Beim Einschalten zeigt
     /// die zweite Ansicht zunächst dieselbe Norm und wird aktiv.
     pub fn set_split(&self, split: bool) {
+        self.apply_split(split, true);
+    }
+
+    fn apply_split(&self, split: bool, clone_current: bool) {
         let imp = self.imp();
         if imp.split.get() == split {
             return;
@@ -503,7 +507,7 @@ impl LexReader {
         imp.caption0.set_visible(split);
         imp.caption1.set_visible(split);
         if split {
-            if imp.panes[1].borrow().is_none() {
+            if clone_current && imp.panes[1].borrow().is_none() {
                 if let Some(id) = self.pane_info(0).map(|p| p.norm.id) {
                     self.show_norm_in_pane(id, 1);
                 }
@@ -511,6 +515,7 @@ impl LexReader {
             self.notify_split();
             self.set_active_pane(1);
         } else {
+            imp.serial[1].set(imp.serial[1].get().wrapping_add(1));
             *imp.panes[1].borrow_mut() = None;
             imp.view1.set_norm(None);
             self.notify_split();
@@ -529,12 +534,12 @@ impl LexReader {
     }
 
     pub fn show_in_other_pane_at(&self, norm_id: i64, target: Option<JumpTarget>) {
-        if !self.split() {
-            self.set_split(true);
+        let plan = plan_open_in_other_pane(self.split(), self.active_pane());
+        if plan.enable_split {
+            self.apply_split(true, false);
         }
-        let other = 1 - self.active_pane().min(1);
-        self.show_norm_in_pane_at(norm_id, other, target);
-        self.set_active_pane(other);
+        self.show_norm_in_pane_at(norm_id, plan.target_pane, target);
+        self.set_active_pane(plan.target_pane);
     }
 
     /// Zeigt eine Norm in der aktiven Ansicht.
@@ -677,6 +682,30 @@ impl LexReader {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OtherPanePlan {
+    enable_split: bool,
+    target_pane: u32,
+}
+
+/// Berechnet Zielansicht und Teilungswechsel für „in anderer Ansicht öffnen“.
+/// In ungeteilter Ansicht bleibt die linke Ansicht (0) unverändert und die
+/// neu geöffnete rechte Ansicht (1) nimmt das Ziel auf; bei bestehender
+/// Teilung wird jeweils die inaktive Seite gewählt.
+fn plan_open_in_other_pane(split: bool, active_pane: u32) -> OtherPanePlan {
+    if !split {
+        OtherPanePlan {
+            enable_split: true,
+            target_pane: 1,
+        }
+    } else {
+        OtherPanePlan {
+            enable_split: false,
+            target_pane: 1 - active_pane.min(1),
+        }
+    }
+}
+
 /// Titel und Untertitel für eine Ansicht.
 fn pane_title(info: &PaneInfo) -> (String, String) {
     let title = match &info.norm.enbez {
@@ -750,6 +779,33 @@ mod tests {
         assert_eq!(pane_title(&i), ("Inhaltsübersicht".into(), "BGB".into()));
         let i = info(None, None);
         assert_eq!(pane_title(&i).0, "DOK");
+    }
+
+    #[test]
+    fn open_in_other_pane_preserves_left_on_first_split_and_switches_both_ways() {
+        // Ungeteilte Ansicht: Teilung einschalten, rechts (1) laden, links (0) bleibt erhalten.
+        assert_eq!(
+            plan_open_in_other_pane(false, 0),
+            OtherPanePlan {
+                enable_split: true,
+                target_pane: 1,
+            }
+        );
+        // Bestehende Teilung: von links (0) nach rechts (1) und umgekehrt.
+        assert_eq!(
+            plan_open_in_other_pane(true, 0),
+            OtherPanePlan {
+                enable_split: false,
+                target_pane: 1,
+            }
+        );
+        assert_eq!(
+            plan_open_in_other_pane(true, 1),
+            OtherPanePlan {
+                enable_split: false,
+                target_pane: 0,
+            }
+        );
     }
 
     #[test]

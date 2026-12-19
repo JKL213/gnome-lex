@@ -34,6 +34,67 @@ type JumpCallback = Box<dyn Fn(i64, bool)>;
 /// Aufruf, wenn die Leiste den Fokus abgibt (Escape oder Sprung).
 type DoneCallback = Box<dyn Fn()>;
 
+/// Zustand der laufenden und zuletzt abgeschlossenen Sprungsuche.
+/// Trennt aktuelle von veralteten Treffern, damit während einer laufenden
+/// oder nach einer fehlgeschlagenen Anfrage kein alter Treffer geöffnet wird.
+#[derive(Debug, Default)]
+struct SearchState {
+    serial: u64,
+    hits_serial: u64,
+    hits: Vec<QuickHit>,
+}
+
+impl SearchState {
+    /// Startet eine neue Anfrage und markiert bisherige Treffer als veraltet.
+    fn begin(&mut self) -> u64 {
+        self.serial = self.serial.wrapping_add(1);
+        self.serial
+    }
+
+    /// Übernimmt die Treffer einer Anfrage, sofern sie noch aktuell ist.
+    fn apply(&mut self, serial: u64, hits: Vec<QuickHit>) -> bool {
+        if self.serial != serial {
+            return false;
+        }
+        self.hits = hits;
+        self.hits_serial = serial;
+        true
+    }
+
+    /// Verwirft veraltete Treffer nach einem Fehler der aktuellen Anfrage.
+    fn fail(&mut self, serial: u64) -> bool {
+        if self.serial != serial {
+            return false;
+        }
+        self.hits.clear();
+        self.hits_serial = serial;
+        true
+    }
+
+    /// Bricht laufende Anfragen ab und leert die Trefferliste.
+    fn clear(&mut self) {
+        self.serial = self.serial.wrapping_add(1);
+        self.hits.clear();
+        self.hits_serial = self.serial;
+    }
+
+    /// Aktuelle Treffer (leer, solange eine neue Anfrage läuft).
+    fn current_hits(&self) -> &[QuickHit] {
+        if self.hits_serial == self.serial {
+            &self.hits
+        } else {
+            &[]
+        }
+    }
+
+    /// Norm-ID des ausgewählten (sonst ersten) aktuellen Treffers.
+    fn selected_norm_id(&self, selected: Option<usize>) -> Option<i64> {
+        let hits = self.current_hits();
+        let index = selected.unwrap_or(0);
+        hits.get(index).map(|h| h.norm.id)
+    }
+}
+
 mod imp {
     use super::*;
 
@@ -56,12 +117,11 @@ mod imp {
         pub preview_title: OnceCell<gtk::Label>,
         pub preview_subtitle: OnceCell<gtk::Label>,
         pub preview_body: OnceCell<gtk::Label>,
-        /// Treffer in der Reihenfolge der Zeilen in `results`.
-        pub hits: RefCell<Vec<QuickHit>>,
+        /// Laufende Anfrage und zuletzt geladene Treffer in Reihenfolge der Zeilen.
+        pub(super) search: RefCell<SearchState>,
         /// Bereits geladene Vorschautexte je Norm-ID.
         pub previews: RefCell<HashMap<i64, String>>,
         pub preferred_law: Cell<Option<i64>>,
-        pub serial: Cell<u64>,
         pub preview_serial: Cell<u64>,
         /// Zuletzt vom Benutzer getippter Text (ohne Vervollständigung).
         pub typed: RefCell<String>,
@@ -75,7 +135,7 @@ mod imp {
         fn set_compact(&self, compact: bool) {
             self.compact.set(compact);
             if let Some(preview) = self.preview.get() {
-                preview.set_visible(!compact && !self.hits.borrow().is_empty());
+                preview.set_visible(!compact && !self.search.borrow().current_hits().is_empty());
             }
             self.obj().update_context_visibility();
         }
@@ -347,7 +407,7 @@ impl LexJumpBar {
             self,
             move |_| {
                 bar.update_context_visibility();
-                if !bar.imp().hits.borrow().is_empty() {
+                if !bar.imp().search.borrow().current_hits().is_empty() {
                     bar.popup();
                 }
             }
@@ -404,7 +464,7 @@ impl LexJumpBar {
                 self.jump_selected(true);
                 glib::Propagation::Stop
             }
-            gdk::Key::Tab if !imp.hits.borrow().is_empty() => {
+            gdk::Key::Tab if !imp.search.borrow().current_hits().is_empty() => {
                 self.accept_completion();
                 glib::Propagation::Stop
             }
@@ -446,9 +506,13 @@ impl LexJumpBar {
     fn accept_completion(&self) {
         let imp = self.imp();
         let text = imp.entry.text().to_string();
-        let hit_text = self
-            .selected_index()
-            .and_then(|i| imp.hits.borrow().get(i).map(completion_text));
+        let hit_text = self.selected_index().and_then(|i| {
+            imp.search
+                .borrow()
+                .current_hits()
+                .get(i)
+                .map(completion_text)
+        });
         let accepted = match hit_text {
             // Ausgewählter Treffer passt nicht zur Eingabe: seinen Namen einsetzen.
             Some(full) if imp.entry.selection_bounds().is_none() => full,
@@ -462,7 +526,7 @@ impl LexJumpBar {
 
     fn move_selection(&self, delta: i32) {
         let imp = self.imp();
-        let count = imp.hits.borrow().len() as i32;
+        let count = imp.search.borrow().current_hits().len() as i32;
         let Some(results) = imp.results.get() else {
             return;
         };
@@ -491,11 +555,10 @@ impl LexJumpBar {
             .and_then(|r| usize::try_from(r.index()).ok())
     }
 
-    /// Springt zum ausgewählten (sonst ersten) Treffer.
+    /// Springt zum ausgewählten (sonst ersten) aktuellen Treffer.
     fn jump_selected(&self, other_pane: bool) {
         let imp = self.imp();
-        let index = self.selected_index().unwrap_or(0);
-        let Some(norm_id) = imp.hits.borrow().get(index).map(|h| h.norm.id) else {
+        let Some(norm_id) = imp.search.borrow().selected_norm_id(self.selected_index()) else {
             return;
         };
         if let Some(cb) = imp.on_jump.borrow().as_ref() {
@@ -508,10 +571,10 @@ impl LexJumpBar {
     /// Leert die Leiste und schließt die Trefferliste.
     fn clear(&self) {
         let imp = self.imp();
-        imp.serial.set(imp.serial.get().wrapping_add(1));
+        imp.search.borrow_mut().clear();
         self.set_text_silently("");
         imp.typed.borrow_mut().clear();
-        self.show_hits(&[]);
+        self.render_hits();
     }
 
     /// Gibt den Fokus zurück an die Leseansicht.
@@ -528,13 +591,13 @@ impl LexJumpBar {
 
     fn run_search(&self, input: &str, complete: bool) {
         let imp = self.imp();
-        let serial = imp.serial.get().wrapping_add(1);
-        imp.serial.set(serial);
         let input = input.trim().to_owned();
         if input.is_empty() {
-            self.show_hits(&[]);
+            imp.search.borrow_mut().clear();
+            self.render_hits();
             return;
         }
+        let serial = imp.search.borrow_mut().begin();
         let preferred = imp.preferred_law.get();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = bar)]
@@ -547,18 +610,27 @@ impl LexJumpBar {
                         Database::open(&path)?.quick_search(&query, preferred, LIMIT)
                     })
                     .await;
-                if bar.imp().serial.get() != serial {
-                    return;
-                }
                 match result {
                     Ok(Ok(hits)) => {
-                        bar.show_hits(&hits);
-                        if complete {
-                            bar.complete_inline();
+                        if bar.imp().search.borrow_mut().apply(serial, hits) {
+                            bar.render_hits();
+                            if complete {
+                                bar.complete_inline();
+                            }
                         }
                     }
-                    Ok(Err(err)) => log::warn!("Sprungsuche fehlgeschlagen: {err}"),
-                    Err(_) => log::warn!("Sprungsuche abgebrochen"),
+                    Ok(Err(err)) => {
+                        log::warn!("Sprungsuche fehlgeschlagen: {err}");
+                        if bar.imp().search.borrow_mut().fail(serial) {
+                            bar.render_hits();
+                        }
+                    }
+                    Err(_) => {
+                        log::warn!("Sprungsuche abgebrochen");
+                        if bar.imp().search.borrow_mut().fail(serial) {
+                            bar.render_hits();
+                        }
+                    }
                 }
             }
         ));
@@ -575,8 +647,9 @@ impl LexJumpBar {
             return;
         }
         let Some(completed) = imp
-            .hits
+            .search
             .borrow()
+            .current_hits()
             .first()
             .and_then(|hit| complete(&typed, hit))
         else {
@@ -587,13 +660,14 @@ impl LexJumpBar {
         imp.entry.select_region(start, -1);
     }
 
-    fn show_hits(&self, hits: &[QuickHit]) {
+    fn render_hits(&self) {
         let imp = self.imp();
         let Some(results) = imp.results.get() else {
             return;
         };
+        let hits = imp.search.borrow().current_hits().to_vec();
         results.remove_all();
-        for hit in hits {
+        for hit in &hits {
             let (title, subtitle) = hit_labels(hit);
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&title))
@@ -604,7 +678,6 @@ impl LexJumpBar {
                 .build();
             results.append(&row);
         }
-        *imp.hits.borrow_mut() = hits.to_vec();
         if let Some(preview) = imp.preview.get() {
             preview.set_visible(!imp.compact.get() && !hits.is_empty());
         }
@@ -622,7 +695,7 @@ impl LexJumpBar {
         let imp = self.imp();
         let hit = index
             .and_then(|i| usize::try_from(i).ok())
-            .and_then(|i| imp.hits.borrow().get(i).cloned());
+            .and_then(|i| imp.search.borrow().current_hits().get(i).cloned());
         let (Some(title), Some(subtitle), Some(body)) = (
             imp.preview_title.get(),
             imp.preview_subtitle.get(),
@@ -870,6 +943,54 @@ mod tests {
             law_slug: abbrev.to_lowercase(),
             law_abbrev: abbrev.into(),
         }
+    }
+
+    fn hit_with_id(id: i64, enbez: &str, titel: &str, abbrev: &str) -> QuickHit {
+        let mut h = hit(enbez, titel, abbrev);
+        h.norm.id = id;
+        h
+    }
+
+    #[test]
+    fn stale_hits_cannot_be_opened_during_delayed_search() {
+        let mut state = SearchState::default();
+        let s1 = state.begin();
+        assert!(state.apply(s1, vec![hit_with_id(433, "§ 433", "Kaufvertrag", "BGB")]));
+        assert_eq!(state.selected_norm_id(Some(0)), Some(433));
+
+        // Eingabe geändert, neue Suche läuft noch: alter Treffer darf nicht geöffnet werden.
+        let s2 = state.begin();
+        assert_eq!(state.selected_norm_id(Some(0)), None);
+        assert_eq!(state.selected_norm_id(None), None);
+        assert!(state.current_hits().is_empty());
+
+        // Verspätete Antwort der alten Anfrage wird verworfen.
+        assert!(!state.apply(s1, vec![hit_with_id(433, "§ 433", "Kaufvertrag", "BGB")]));
+        assert_eq!(state.selected_norm_id(Some(0)), None);
+
+        // Laufende Anfrage wurde nicht abgebrochen und liefert aktuelle Treffer.
+        assert!(state.apply(s2, vec![hit_with_id(253, "§ 253", "Klageschrift", "ZPO")]));
+        assert_eq!(state.selected_norm_id(Some(0)), Some(253));
+    }
+
+    #[test]
+    fn failed_search_clears_stale_hits() {
+        let mut state = SearchState::default();
+        let s1 = state.begin();
+        assert!(state.apply(s1, vec![hit_with_id(433, "§ 433", "Kaufvertrag", "BGB")]));
+        assert_eq!(state.selected_norm_id(Some(0)), Some(433));
+
+        // Neue Suche schlägt fehl: veraltete Treffer werden verworfen und bleiben nicht öffnungsfähig.
+        let s2 = state.begin();
+        assert!(state.fail(s2));
+        assert!(state.current_hits().is_empty());
+        assert_eq!(state.selected_norm_id(Some(0)), None);
+
+        // Fehler einer überholten Suche beeinflusst eine neuere Anfrage nicht.
+        let s3 = state.begin();
+        assert!(!state.fail(s2));
+        assert!(state.apply(s3, vec![hit_with_id(812, "§ 812", "Herausgabe", "BGB")]));
+        assert_eq!(state.selected_norm_id(Some(0)), Some(812));
     }
 
     #[test]

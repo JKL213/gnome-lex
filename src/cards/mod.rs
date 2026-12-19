@@ -202,25 +202,35 @@ impl Session {
         self.queue.is_empty()
     }
 
-    /// Bewertet die oberste Karte: Gewusste Karten verlassen den Stapel,
-    /// nicht gewusste wandern ans Ende und kommen erneut an die Reihe.
-    pub fn rate(&mut self, rating: Rating, today: NaiveDate) -> Option<RatingOutcome> {
-        let mut card = self.queue.pop_front()?;
+    /// Berechnet das Ergebnis einer Bewertung für die oberste Karte, ohne
+    /// den Sitzungszustand bereits zu verändern.
+    pub fn preview_rating(&self, rating: Rating, today: NaiveDate) -> Option<RatingOutcome> {
+        if self.mode != SessionMode::Learn {
+            return None;
+        }
+        let card = self.queue.front()?;
         let old_box = card.box_no;
         let (new_box, due) = schedule(old_box, rating, today);
-        let outcome = RatingOutcome {
+        Some(RatingOutcome {
             card_id: card.id,
             rating,
             old_box,
             new_box,
             due,
-        };
+        })
+    }
+
+    /// Bewertet die oberste Karte: Gewusste Karten verlassen den Stapel,
+    /// nicht gewusste wandern ans Ende und kommen erneut an die Reihe.
+    pub fn rate(&mut self, rating: Rating, today: NaiveDate) -> Option<RatingOutcome> {
+        let outcome = self.preview_rating(rating, today)?;
+        let mut card = self.queue.pop_front()?;
         match rating {
             Rating::Known => self.known += 1,
             Rating::Unknown => {
                 self.unknown += 1;
-                card.box_no = new_box;
-                card.due = date_key(due);
+                card.box_no = outcome.new_box;
+                card.due = date_key(outcome.due);
                 self.queue.push_back(card);
             }
         }

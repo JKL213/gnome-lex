@@ -18,7 +18,9 @@ use gtk::{gdk, gio, glib, CompositeTemplate};
 use super::index_card::Face;
 use super::{LexCardStack, LexLeitnerBox};
 use crate::cards::import::{self, ImportSummary};
-use crate::cards::{self, html, Card, DeckInfo, Rating, Session, SessionMode, PAPER_COLORS};
+use crate::cards::{
+    self, html, Card, DeckInfo, Rating, RatingOutcome, Session, SessionMode, PAPER_COLORS,
+};
 use crate::db::Database;
 use crate::refs::NormRef;
 
@@ -67,6 +69,10 @@ mod imp {
         pub session: RefCell<Option<Session>>,
         /// Zeigt die oberste Karte ihre Rückseite?
         pub flipped: Cell<bool>,
+        /// Bewertung wird gerade in die Datenbank geschrieben.
+        pub rating_pending: Cell<bool>,
+        /// Kennung der laufenden Lernsitzung zum Verwerfen überholter Rückrufe.
+        pub session_serial: Cell<u64>,
         pub busy: Cell<bool>,
         pub on_navigate: RefCell<Option<NavigateCallback>>,
         pub on_message: RefCell<Option<MessageCallback>>,
@@ -289,12 +295,16 @@ impl LexFlashcards {
             self,
             move |_, page| {
                 if page.tag().is_some_and(|t| t == "study") {
-                    this.imp().session.replace(None);
-                    this.imp().deck.replace(None);
+                    let imp = this.imp();
+                    imp.session_serial
+                        .set(imp.session_serial.get().wrapping_add(1));
+                    imp.rating_pending.set(false);
+                    imp.session.replace(None);
+                    imp.deck.replace(None);
                     this.refresh();
                     // Der Fokus gehört auf die Stapel, nicht auf die
                     // Schaltflächen der Kopfleiste.
-                    this.imp().deck_flow.grab_focus();
+                    imp.deck_flow.grab_focus();
                 }
             }
         ));
@@ -652,6 +662,9 @@ impl LexFlashcards {
 
     fn begin(&self, deck: DeckInfo, session: Session) {
         let imp = self.imp();
+        imp.session_serial
+            .set(imp.session_serial.get().wrapping_add(1));
+        imp.rating_pending.set(false);
         imp.card_stack.set_paper(&deck.color);
         imp.leitner.set_paper(&deck.color);
         imp.leitner.set_counts(deck.boxes);
@@ -740,9 +753,10 @@ impl LexFlashcards {
         } else {
             "flip"
         });
-        self.set_action_enabled("flip", has_card);
-        self.set_action_enabled("known", learning && flipped && has_card);
-        self.set_action_enabled("unknown", learning && flipped && has_card);
+        let pending = imp.rating_pending.get();
+        self.set_action_enabled("flip", has_card && !pending);
+        self.set_action_enabled("known", learning && flipped && has_card && !pending);
+        self.set_action_enabled("unknown", learning && flipped && has_card && !pending);
         self.set_action_enabled("next", !learning && session.remaining() > 1);
         self.set_action_enabled("previous", !learning && session.position() > 1);
     }
@@ -750,7 +764,7 @@ impl LexFlashcards {
     /// Dreht die oberste Karte um.
     fn flip(&self) {
         let imp = self.imp();
-        if !self.is_studying() || imp.card_stack.is_animating() {
+        if !self.is_studying() || imp.card_stack.is_animating() || imp.rating_pending.get() {
             return;
         }
         let card = imp
@@ -768,45 +782,89 @@ impl LexFlashcards {
         self.update_study_ui();
     }
 
-    /// Bewertet die umgedrehte Karte; sie fliegt nach rechts (gewusst) oder
-    /// links (nicht gewusst) vom Stapel.
+    /// Bewertet die umgedrehte Karte; erst nach erfolgreichem Speichern in
+    /// der Datenbank rückt die Sitzung weiter und die Karte fliegt nach
+    /// rechts (gewusst) oder links (nicht gewusst) vom Stapel.
     fn rate(&self, rating: Rating) {
         let imp = self.imp();
-        if !self.is_studying() || !imp.flipped.get() {
+        if !self.is_studying() || !imp.flipped.get() || imp.rating_pending.get() {
             return;
         }
         let today = cards::today();
-        let outcome = {
-            let mut session = imp.session.borrow_mut();
-            match session.as_mut() {
-                Some(s) if s.mode() == SessionMode::Learn => s.rate(rating, today),
-                _ => None,
-            }
-        };
+        let outcome = imp
+            .session
+            .borrow()
+            .as_ref()
+            .and_then(|s| s.preview_rating(rating, today));
         let Some(outcome) = outcome else {
             return;
         };
-        // Zähler des Stapels mitführen, damit der Karteikasten sofort stimmt.
-        if let Some(deck) = imp.deck.borrow_mut().as_mut() {
-            let old = usize::from(outcome.old_box.clamp(1, cards::BOX_COUNT as u8)) - 1;
-            let new = usize::from(outcome.new_box.clamp(1, cards::BOX_COUNT as u8)) - 1;
-            deck.boxes[old] = deck.boxes[old].saturating_sub(1);
-            deck.boxes[new] += 1;
-            if rating == Rating::Known {
-                deck.due = deck.due.saturating_sub(1);
+        imp.rating_pending.set(true);
+        let serial = imp.session_serial.get();
+        self.update_study_ui();
+        let path = Database::default_path();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            async move {
+                let result = gio::spawn_blocking(move || {
+                    Database::open(&path)?.apply_rating(&outcome, today)
+                })
+                .await;
+                let save_result = match result {
+                    Ok(Ok(())) => Ok(()),
+                    Ok(Err(err)) => Err(err.to_string()),
+                    Err(_) => Err("Speichervorgang abgebrochen".into()),
+                };
+                this.complete_rating(serial, rating, today, save_result);
             }
+        ));
+    }
+
+    fn complete_rating(
+        &self,
+        serial: u64,
+        rating: Rating,
+        today: chrono::NaiveDate,
+        save_result: Result<(), String>,
+    ) {
+        let imp = self.imp();
+        if imp.session_serial.get() != serial {
+            match save_result {
+                Ok(()) => self.refresh(),
+                Err(err) => {
+                    log::warn!("Bewertung konnte nicht gespeichert werden: {err}");
+                    self.message(&gettext("Die Bewertung konnte nicht gespeichert werden."));
+                }
+            }
+            return;
+        }
+        imp.rating_pending.set(false);
+        let outcome = {
+            let mut session = imp.session.borrow_mut();
+            let mut deck = imp.deck.borrow_mut();
+            match (session.as_mut(), deck.as_mut()) {
+                (Some(s), Some(d)) => finish_rating(s, d, rating, today, save_result),
+                _ => save_result.map(|()| None),
+            }
+        };
+        let outcome = match outcome {
+            Ok(Some(outcome)) => outcome,
+            Ok(None) => {
+                self.update_study_ui();
+                return;
+            }
+            Err(err) => {
+                log::warn!("Bewertung konnte nicht gespeichert werden: {err}");
+                self.update_study_ui();
+                self.message(&gettext("Die Bewertung konnte nicht gespeichert werden."));
+                return;
+            }
+        };
+        if let Some(deck) = imp.deck.borrow().as_ref() {
             imp.leitner.set_counts(deck.boxes);
         }
         imp.leitner.flash(outcome.new_box);
-        let path = Database::default_path();
-        glib::spawn_future_local(async move {
-            let result =
-                gio::spawn_blocking(move || Database::open(&path)?.apply_rating(&outcome, today))
-                    .await;
-            if !matches!(result, Ok(Ok(()))) {
-                log::warn!("Bewertung konnte nicht gespeichert werden");
-            }
-        });
         imp.flipped.set(false);
         let next = imp
             .session
@@ -1088,6 +1146,35 @@ impl LexFlashcards {
     }
 }
 
+/// Aktualisiert die Zähler eines Stapels nach erfolgreich gespeicherter Bewertung.
+fn apply_outcome_to_deck(deck: &mut DeckInfo, outcome: &RatingOutcome) {
+    let old = usize::from(outcome.old_box.clamp(1, cards::BOX_COUNT as u8)) - 1;
+    let new = usize::from(outcome.new_box.clamp(1, cards::BOX_COUNT as u8)) - 1;
+    deck.boxes[old] = deck.boxes[old].saturating_sub(1);
+    deck.boxes[new] += 1;
+    if outcome.rating == Rating::Known {
+        deck.due = deck.due.saturating_sub(1);
+    }
+}
+
+/// Übernimmt eine Bewertung nur dann in Sitzung und Stapelzähler, wenn sie
+/// erfolgreich gespeichert wurde. Bei einem Speicherfehler bleiben Sitzung
+/// und Zähler unverändert, sodass ein erneuter Versuch nicht doppelt zählt.
+fn finish_rating<E>(
+    session: &mut Session,
+    deck: &mut DeckInfo,
+    rating: Rating,
+    today: chrono::NaiveDate,
+    save_result: Result<(), E>,
+) -> Result<Option<RatingOutcome>, E> {
+    save_result?;
+    let outcome = session.rate(rating, today);
+    if let Some(ref outcome) = outcome {
+        apply_outcome_to_deck(deck, outcome);
+    }
+    Ok(outcome)
+}
+
 /// Bezeichnung einer Papierfarbe für das Menü.
 fn paper_color_label(color: &str) -> String {
     match color {
@@ -1168,6 +1255,152 @@ fn describe_import(summary: &ImportSummary) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_rating_save_keeps_session_and_deck_consistent_for_retry() {
+        use crate::cards::anki::AnkiCard;
+        use chrono::NaiveDate;
+
+        let today = NaiveDate::from_ymd_opt(2026, 5, 1).expect("Datum");
+        let dir = std::env::temp_dir().join(format!(
+            "gesetze-flashcards-rating-error-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("gesetze.db");
+        let mut db = Database::open(&path).expect("Datenbank");
+        let cards = [
+            AnkiCard {
+                anki_id: 1,
+                front: "Frage 1".into(),
+                back: "Antwort 1".into(),
+                tags: String::new(),
+            },
+            AnkiCard {
+                anki_id: 2,
+                front: "Frage 2".into(),
+                back: "Antwort 2".into(),
+                tags: String::new(),
+            },
+        ];
+        let deck_id = db
+            .import_deck("BGB", "bgb.apkg", &cards, today)
+            .expect("Import")
+            .deck_id;
+        let due = db.due_cards(deck_id, today).expect("fällige Karten");
+        let first_id = due[0].id;
+        let second_id = due[1].id;
+        let mut session = Session::new(SessionMode::Learn, due);
+        let mut deck = db.card_deck(deck_id, today).expect("Stapel").expect("da");
+        assert_eq!((deck.boxes, deck.due), ([2, 0, 0, 0, 0], 2));
+
+        // Schreibfehler bei apply_rating über einen SQLite-Trigger erzwingen.
+        let raw = rusqlite::Connection::open(&path).expect("Rohverbindung");
+        raw.execute_batch(
+            "CREATE TRIGGER fail_card_update BEFORE UPDATE ON cards
+             BEGIN SELECT RAISE(ABORT, 'Schreibfehler'); END;",
+        )
+        .expect("Trigger");
+
+        let preview = session
+            .preview_rating(Rating::Known, today)
+            .expect("Vorschau");
+        let save_err = db.apply_rating(&preview, today);
+        assert!(save_err.is_err());
+
+        // Fehlgeschlagene Speicherung verändert weder Sitzung noch Stapelzähler.
+        assert!(finish_rating(&mut session, &mut deck, Rating::Known, today, save_err).is_err());
+        assert_eq!(session.current().map(|c| c.id), Some(first_id));
+        assert_eq!(
+            (session.remaining(), session.known(), session.unknown()),
+            (2, 0, 0)
+        );
+        let stored = db.card_deck(deck_id, today).expect("Stapel").expect("da");
+        assert_eq!((deck.boxes, deck.due), (stored.boxes, stored.due));
+        assert_eq!((deck.boxes, deck.due), ([2, 0, 0, 0, 0], 2));
+
+        // Nach Wegfall des Schreibfehlers lässt sich die Bewertung ohne Doppelzählung wiederholen.
+        raw.execute_batch("DROP TRIGGER fail_card_update;")
+            .expect("Trigger entfernen");
+        let retry_preview = session
+            .preview_rating(Rating::Known, today)
+            .expect("Vorschau");
+        assert_eq!(retry_preview.card_id, first_id);
+        let save_ok = db.apply_rating(&retry_preview, today);
+        assert!(save_ok.is_ok());
+        let committed = finish_rating(&mut session, &mut deck, Rating::Known, today, save_ok)
+            .expect("Speichern")
+            .expect("Ergebnis");
+        assert_eq!((committed.card_id, committed.new_box), (first_id, 2));
+        assert_eq!(session.current().map(|c| c.id), Some(second_id));
+        assert_eq!(
+            (session.remaining(), session.known(), session.unknown()),
+            (1, 1, 0)
+        );
+        let stored = db.card_deck(deck_id, today).expect("Stapel").expect("da");
+        assert_eq!((deck.boxes, deck.due), (stored.boxes, stored.due));
+        assert_eq!((deck.boxes, deck.due), ([1, 1, 0, 0, 0], 1));
+        let stored_cards = db.deck_cards(deck_id).expect("Karten");
+        assert_eq!(
+            (
+                stored_cards[0].box_no,
+                stored_cards[0].reviews,
+                stored_cards[0].lapses
+            ),
+            (2, 1, 0)
+        );
+
+        // Auch „nicht gewusst“ lässt sich nach Schreibfehler konsistent wiederholen.
+        raw.execute_batch(
+            "CREATE TRIGGER fail_card_update BEFORE UPDATE ON cards
+             BEGIN SELECT RAISE(ABORT, 'Schreibfehler'); END;",
+        )
+        .expect("Trigger");
+        let preview_unknown = session
+            .preview_rating(Rating::Unknown, today)
+            .expect("Vorschau");
+        let err_unknown = db.apply_rating(&preview_unknown, today);
+        assert!(err_unknown.is_err());
+        assert!(
+            finish_rating(&mut session, &mut deck, Rating::Unknown, today, err_unknown).is_err()
+        );
+        assert_eq!(session.current().map(|c| c.id), Some(second_id));
+        assert_eq!(
+            (session.remaining(), session.known(), session.unknown()),
+            (1, 1, 0)
+        );
+        raw.execute_batch("DROP TRIGGER fail_card_update;")
+            .expect("Trigger entfernen");
+        let retry_unknown = session
+            .preview_rating(Rating::Unknown, today)
+            .expect("Vorschau");
+        let ok_unknown = db.apply_rating(&retry_unknown, today);
+        assert!(ok_unknown.is_ok());
+        assert!(
+            finish_rating(&mut session, &mut deck, Rating::Unknown, today, ok_unknown)
+                .expect("Speichern")
+                .is_some()
+        );
+        assert_eq!(
+            (session.remaining(), session.known(), session.unknown()),
+            (1, 1, 1)
+        );
+        let stored = db.card_deck(deck_id, today).expect("Stapel").expect("da");
+        assert_eq!((deck.boxes, deck.due), (stored.boxes, stored.due));
+        let stored_cards = db.deck_cards(deck_id).expect("Karten");
+        assert_eq!(
+            (
+                stored_cards[1].box_no,
+                stored_cards[1].reviews,
+                stored_cards[1].lapses
+            ),
+            (1, 1, 1)
+        );
+
+        drop(raw);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn import_message_lists_only_what_happened() {

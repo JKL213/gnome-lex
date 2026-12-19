@@ -769,24 +769,15 @@ impl Database {
                 })
             })
             .map_err(|e| format!("Ungültiges JSON: {e}"))?;
-        let existing = self.all_annotations().map_err(|e| e.to_string())?;
+        let mut seen = self.all_annotations().map_err(|e| e.to_string())?;
         let tx = self.conn.transaction().map_err(|e| e.to_string())?;
         let mut count = 0;
         for a in export.annotations {
-            let duplicate = existing.iter().any(|e| {
-                e.law == a.law
-                    && e.norm == a.norm
-                    && e.paragraph == a.paragraph
-                    && e.start == a.start
-                    && e.end == a.end
-                    && e.kind == a.kind
-                    && e.note == a.note
-                    && e.color == a.color
-            });
-            if duplicate {
+            if seen.iter().any(|e| same_annotation(e, &a)) {
                 continue;
             }
             insert_annotation_tx(&tx, &a).map_err(|e| e.to_string())?;
+            seen.push(a);
             count += 1;
         }
         tx.commit().map_err(|e| e.to_string())?;
@@ -905,6 +896,20 @@ struct AnnotationExport {
 }
 
 #[allow(dead_code)]
+fn same_annotation(a: &Annotation, b: &Annotation) -> bool {
+    a.law == b.law
+        && a.norm == b.norm
+        && a.paragraph == b.paragraph
+        && a.start == b.start
+        && a.end == b.end
+        && a.quote == b.quote
+        && a.kind == b.kind
+        && a.color == b.color
+        && a.note == b.note
+        && a.target == b.target
+}
+
+#[allow(dead_code)]
 fn insert_annotation_tx(tx: &Transaction<'_>, a: &Annotation) -> Result<()> {
     let now = Annotation::now();
     tx.execute(
@@ -957,39 +962,81 @@ fn find_char_pos(text: &str, needle: &str) -> Option<usize> {
 }
 
 /// Zerlegt die Eingabe der Schnellsuche. `abbrevs` sind die bekannten
-/// Gesetzeskürzel in Kleinschreibung. „§“, „§§“ und „Art.“ werden als
-/// Präfix der Normbezeichnung verstanden, Zahlen (auch „55a“) als Nummer,
-/// alles andere als Stichwort.
+/// Gesetzeskürzel in Kleinschreibung (auch mehrteilige wie „sgb v“).
+/// „§“, „§§“ und „Art.“ werden als Präfix der Normbezeichnung verstanden,
+/// Zahlen (auch „55a“) als Nummer, alles andere als Stichwort.
 pub fn parse_quick_query(input: &str, abbrevs: &[String]) -> QuickQuery {
     let mut query = QuickQuery::default();
     let mut article = false;
     let spaced = input.replace('§', " § ");
-    for token in spaced.split_whitespace() {
-        let lower = token
-            .trim_matches(|c: char| c == ',' || c == ';' || c == '.')
-            .to_lowercase();
-        if lower.is_empty() {
-            continue;
-        }
+    let tokens: Vec<(&str, String)> = spaced
+        .split_whitespace()
+        .filter_map(|token| {
+            let lower = token
+                .trim_matches(|c: char| c == ',' || c == ';' || c == '.')
+                .to_lowercase();
+            (!lower.is_empty()).then_some((token, lower))
+        })
+        .collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        let (token, lower) = &tokens[i];
         if lower == "§" || lower == "§§" {
+            i += 1;
             continue;
         }
         if matches!(lower.as_str(), "art" | "artikel") {
             article = true;
+            i += 1;
             continue;
         }
-        if query.enbez.is_none() && is_norm_number(&lower) {
+        if query.law.is_none() {
+            if let Some((len, matched)) = match_abbrev(&tokens[i..], abbrevs) {
+                if len > 1 || query.enbez.is_some() || !is_norm_number(lower) {
+                    query.law = Some(matched.to_lowercase());
+                    i += len;
+                    continue;
+                }
+            }
+        }
+        if query.enbez.is_none() && is_norm_number(lower) {
             let prefix = if article { "Art" } else { "§" };
             query.enbez = Some(format!("{prefix} {lower}"));
+            i += 1;
             continue;
         }
-        if query.law.is_none() && abbrevs.iter().any(|a| a == &lower) {
-            query.law = Some(lower);
-            continue;
-        }
-        query.words.push(token.to_owned());
+        query.words.push((*token).to_owned());
+        i += 1;
     }
     query
+}
+
+/// Sucht das längste bekannte Gesetzeskürzel am Anfang von `tokens`
+/// (ein- oder mehrteilig, z. B. „bgb“, „sgb v“).
+fn match_abbrev<'a>(tokens: &[(&str, String)], abbrevs: &'a [String]) -> Option<(usize, &'a str)> {
+    let mut best: Option<(usize, &'a str)> = None;
+    for abbrev in abbrevs {
+        let parts: Vec<String> = abbrev
+            .split_whitespace()
+            .map(|p| {
+                p.trim_matches(|c: char| c == ',' || c == ';' || c == '.')
+                    .to_lowercase()
+            })
+            .filter(|p| !p.is_empty())
+            .collect();
+        if parts.is_empty() || parts.len() > tokens.len() {
+            continue;
+        }
+        if parts
+            .iter()
+            .zip(tokens)
+            .all(|(part, (_, lower))| lower == part)
+            && best.is_none_or(|(best_len, _)| parts.len() > best_len)
+        {
+            best = Some((parts.len(), abbrev.as_str()));
+        }
+    }
+    best
 }
 
 /// Ziffern mit höchstens zwei angehängten Buchstaben („433“, „55a“, „312b“).
@@ -1395,6 +1442,134 @@ mod tests {
         assert_eq!(db.import_annotations_json(&json).unwrap(), 1);
         assert_eq!(db.all_annotations().unwrap().len(), 2);
         assert!(db.import_annotations_json("kaputt").is_err());
+    }
+
+    #[test]
+    fn quick_query_multiword_law_abbrevs() {
+        let abbrevs = vec![
+            "bgb".to_string(),
+            "sgb".to_string(),
+            "sgb v".to_string(),
+            "sgb 5".to_string(),
+        ];
+        // Kürzel vor der Normnummer.
+        let q = parse_quick_query("SGB V § 5", &abbrevs);
+        assert_eq!(q.law.as_deref(), Some("sgb v"));
+        assert_eq!(q.enbez.as_deref(), Some("§ 5"));
+        assert!(q.words.is_empty());
+
+        // Kürzel nach der Normnummer.
+        let q = parse_quick_query("§ 5 SGB V", &abbrevs);
+        assert_eq!(q.law.as_deref(), Some("sgb v"));
+        assert_eq!(q.enbez.as_deref(), Some("§ 5"));
+        assert!(q.words.is_empty());
+
+        // Ohne Paragrafzeichen und mit arabischer Buchziffer.
+        let q = parse_quick_query("SGB 5 § 5", &abbrevs);
+        assert_eq!(q.law.as_deref(), Some("sgb 5"));
+        assert_eq!(q.enbez.as_deref(), Some("§ 5"));
+        let q = parse_quick_query("5 SGB V", &abbrevs);
+        assert_eq!(q.law.as_deref(), Some("sgb v"));
+        assert_eq!(q.enbez.as_deref(), Some("§ 5"));
+    }
+
+    #[test]
+    fn quick_search_limits_hits_for_multiword_abbrev() {
+        let mut db = Database::open_in_memory().unwrap();
+        let mut bgb_law = sample_law("(2) Der Käufer zahlt.");
+        bgb_law.norms.push(ParsedNorm {
+            doknr: "X5".into(),
+            enbez: Some("§ 5".into()),
+            titel: Some("Andere Norm im BGB".into()),
+            unit: Some(1),
+            blocks: vec![Block::Paragraph {
+                spans: vec![Span::plain("BGB Text.")],
+            }],
+            ..Default::default()
+        });
+        db.replace_law("bgb", &bgb_law).unwrap();
+
+        let mut sgb_law = sample_law("(2) Versicherungspflicht.");
+        sgb_law.meta.jurabk = "SGB 5".into();
+        sgb_law.meta.amtabk = Some("SGB V".into());
+        sgb_law.meta.title = "Sozialgesetzbuch Fünftes Buch".into();
+        sgb_law.meta.doknr = "BJNR024820988".into();
+        sgb_law.norms[1].enbez = Some("§ 5".into());
+        sgb_law.norms[1].titel = Some("Versicherungspflicht".into());
+        sgb_law.norms[1].doknr = "SGB5_5".into();
+        db.replace_law("sgb_5", &sgb_law).unwrap();
+        let sgb_id = db.law_by_slug("sgb_5").unwrap().unwrap().id;
+
+        for input in ["SGB V § 5", "§ 5 SGB V"] {
+            let hits = db.quick_search(input, None, 10).unwrap();
+            assert_eq!(hits.len(), 1, "Eingabe {input:?}");
+            assert_eq!(hits[0].norm.law_id, sgb_id, "Eingabe {input:?}");
+            assert_eq!(hits[0].norm.enbez.as_deref(), Some("§ 5"));
+        }
+    }
+
+    #[test]
+    fn import_annotations_json_deduplicates_within_file_and_checks_quote_and_target() {
+        let mut db = Database::open_in_memory().unwrap();
+        let base = Annotation {
+            id: 0,
+            law: "bgb".into(),
+            norm: "§ 433".into(),
+            paragraph: 2,
+            start: 8,
+            end: 14,
+            quote: "Käufer".into(),
+            kind: AnnotationKind::Highlight,
+            color: Some("yellow".into()),
+            note: None,
+            target: None,
+            created: String::new(),
+            modified: String::new(),
+            orphaned: false,
+        };
+
+        // Zwei identische Einträge in derselben Datei -> nur einmal importiert.
+        let dup_json = serde_json::to_string(&vec![base.clone(), base.clone()]).unwrap();
+        assert_eq!(db.import_annotations_json(&dup_json).unwrap(), 1);
+        assert_eq!(db.all_annotations().unwrap().len(), 1);
+        // Erneuter Import derselben Datei legt nichts doppelt an.
+        assert_eq!(db.import_annotations_json(&dup_json).unwrap(), 0);
+
+        // Unterschiedliches Zitat am selben Bereich gilt nicht als Dublette.
+        let other_quote = Annotation {
+            quote: "zahlt".into(),
+            ..base.clone()
+        };
+        let quote_json = serde_json::to_string(&vec![base.clone(), other_quote.clone()]).unwrap();
+        assert_eq!(db.import_annotations_json(&quote_json).unwrap(), 1);
+        assert_eq!(db.all_annotations().unwrap().len(), 2);
+        assert_eq!(db.import_annotations_json(&quote_json).unwrap(), 0);
+
+        // Unterschiedliches Verweisziel bei manuellem Verweis gilt nicht als Dublette.
+        let link_a = Annotation {
+            kind: AnnotationKind::Link,
+            color: None,
+            target: Some(LinkTarget {
+                law: "bgb".into(),
+                norm: "§ 1".into(),
+                paragraph: 1,
+                offset: 0,
+            }),
+            ..base.clone()
+        };
+        let link_b = Annotation {
+            target: Some(LinkTarget {
+                law: "bgb".into(),
+                norm: "§ 433".into(),
+                paragraph: 1,
+                offset: 0,
+            }),
+            ..link_a.clone()
+        };
+        let links_json = serde_json::to_string(&vec![link_a.clone(), link_a, link_b]).unwrap();
+        assert_eq!(db.import_annotations_json(&links_json).unwrap(), 2);
+        assert_eq!(db.all_annotations().unwrap().len(), 4);
+        assert_eq!(db.import_annotations_json(&links_json).unwrap(), 0);
     }
 
     #[test]
