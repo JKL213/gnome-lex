@@ -52,6 +52,7 @@ jobs:
         with:
           files: gesetze-devel.flatpak
           generate_release_notes: true
+          prerelease: true
 
       - name: Repository für die Signierung übergeben
         if: github.ref == 'refs/heads/main'
