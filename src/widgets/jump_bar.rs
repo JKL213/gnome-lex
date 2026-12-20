@@ -95,6 +95,65 @@ impl SearchState {
     }
 }
 
+mod popup {
+    use super::*;
+
+    #[derive(Default, CompositeTemplate)]
+    #[template(resource = "/org/gnomelex/Gesetze/ui/jump_popover.ui")]
+    pub struct LexJumpPopover {
+        #[template_child]
+        pub list_scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub results: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub preview: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub preview_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub preview_subtitle: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub preview_body: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub hint: TemplateChild<gtk::Label>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for LexJumpPopover {
+        const NAME: &'static str = "LexJumpPopover";
+        type Type = super::LexJumpPopover;
+        type ParentType = gtk::Popover;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for LexJumpPopover {}
+    impl WidgetImpl for LexJumpPopover {}
+    impl PopoverImpl for LexJumpPopover {}
+}
+
+glib::wrapper! {
+    pub struct LexJumpPopover(ObjectSubclass<popup::LexJumpPopover>)
+        @extends gtk::Widget, gtk::Popover,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native, gtk::ShortcutManager;
+}
+
+// Platz für Schatten und Abstand zum Fensterrand auf beiden Seiten.
+const EDGE: i32 = 40;
+const PREVIEW_COLUMN: i32 = PREVIEW_WIDTH + 28;
+
+fn popup_columns(width: i32, compact: bool) -> (i32, bool) {
+    let available = (width - 2 * EDGE).max(1);
+    (
+        available.min(LIST_WIDTH),
+        !compact && available > LIST_WIDTH + PREVIEW_COLUMN,
+    )
+}
+
 mod imp {
     use super::*;
 
@@ -111,12 +170,8 @@ mod imp {
         pub compact: Cell<bool>,
         /// Die Leiste ist breit genug für den Normhinweis (siehe `fit_context`).
         pub context_fits: Cell<bool>,
-        pub popover: OnceCell<gtk::Popover>,
-        pub results: OnceCell<gtk::ListBox>,
-        pub preview: OnceCell<gtk::Box>,
-        pub preview_title: OnceCell<gtk::Label>,
-        pub preview_subtitle: OnceCell<gtk::Label>,
-        pub preview_body: OnceCell<gtk::Label>,
+        pub popover: OnceCell<LexJumpPopover>,
+        pub layout_handler: RefCell<Option<(gdk::FrameClock, glib::SignalHandlerId)>>,
         /// Laufende Anfrage und zuletzt geladene Treffer in Reihenfolge der Zeilen.
         pub(super) search: RefCell<SearchState>,
         /// Bereits geladene Vorschautexte je Norm-ID.
@@ -134,9 +189,6 @@ mod imp {
     impl LexJumpBar {
         fn set_compact(&self, compact: bool) {
             self.compact.set(compact);
-            if let Some(preview) = self.preview.get() {
-                preview.set_visible(!compact && !self.search.borrow().current_hits().is_empty());
-            }
             self.obj().update_context_visibility();
         }
     }
@@ -265,93 +317,34 @@ impl LexJumpBar {
 
     fn build_popover(&self) {
         let imp = self.imp();
-        let results = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::Single)
-            .activate_on_single_click(true)
-            .can_focus(false)
-            .css_classes(["navigation-sidebar"])
-            .build();
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .max_content_height(420)
-            .width_request(LIST_WIDTH)
-            .child(&results)
-            .build();
-
-        let preview_title = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["heading"])
-            .build();
-        let preview_subtitle = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build();
-        let preview_body = gtk::Label::builder()
-            .xalign(0.0)
-            .yalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .vexpand(true)
-            .css_classes(["jump-preview-body"])
-            .build();
-        let preview = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .width_request(PREVIEW_WIDTH)
-            .margin_top(10)
-            .margin_bottom(10)
-            .margin_start(14)
-            .margin_end(14)
-            .visible(false)
-            .css_classes(["jump-preview"])
-            .build();
-        preview.append(&preview_title);
-        preview.append(&preview_subtitle);
-        preview.append(&preview_body);
-
-        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        columns.append(&scrolled);
-        columns.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        columns.append(&preview);
-        // Trennlinie nur zusammen mit der Vorschau.
-        if let Some(separator) = preview.prev_sibling() {
-            preview
-                .bind_property("visible", &separator, "visible")
-                .sync_create()
-                .build();
-        }
-
-        let hint = gtk::Label::builder()
-            .label(gettext(
-                "Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt",
-            ))
-            .wrap(true)
-            .xalign(0.0)
-            .margin_top(6)
-            .margin_bottom(6)
-            .margin_start(12)
-            .margin_end(12)
-            .css_classes(["dim-label", "caption"])
-            .build();
-
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.append(&columns);
-        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        content.append(&hint);
-
-        // Ohne Autohide nimmt das Popover dem Eingabefeld nicht den Fokus.
-        let popover = gtk::Popover::builder()
-            .autohide(false)
-            .has_arrow(false)
-            .can_focus(false)
-            .position(gtk::PositionType::Bottom)
-            .child(&content)
-            .css_classes(["jump-popover"])
-            .build();
+        let popover: LexJumpPopover = glib::Object::new();
         popover.set_parent(self);
+        let results = &popover.imp().results;
+        // Auch reine Höhenänderungen und Verschiebungen der Leiste erfassen.
+        // Nach dem Layout liegen die endgültigen Fensterkoordinaten vor.
+        popover.connect_map(glib::clone!(
+            #[weak(rename_to = bar)]
+            self,
+            move |_| {
+                if let Some(clock) = bar.frame_clock() {
+                    let id = clock.connect_after_paint(glib::clone!(
+                        #[weak]
+                        bar,
+                        move |_| bar.fit_popup()
+                    ));
+                    bar.imp().layout_handler.replace(Some((clock, id)));
+                }
+            }
+        ));
+        popover.connect_unmap(glib::clone!(
+            #[weak(rename_to = bar)]
+            self,
+            move |_| {
+                if let Some((clock, id)) = bar.imp().layout_handler.take() {
+                    clock.disconnect(id);
+                }
+            }
+        ));
 
         results.connect_row_activated(glib::clone!(
             #[weak(rename_to = bar)]
@@ -368,11 +361,41 @@ impl LexJumpBar {
         ));
 
         imp.popover.set(popover).ok();
-        imp.results.set(results).ok();
-        imp.preview.set(preview).ok();
-        imp.preview_title.set(preview_title).ok();
-        imp.preview_subtitle.set(preview_subtitle).ok();
-        imp.preview_body.set(preview_body).ok();
+    }
+
+    fn fit_popup(&self) {
+        let imp = self.imp();
+        let Some(popover) = imp.popover.get() else {
+            return;
+        };
+        let Some(window) = self.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let Some(bounds) = self.compute_bounds(&window) else {
+            return;
+        };
+        let ui = popover.imp();
+        let (width, preview) = popup_columns(window.width(), imp.compact.get());
+        let total = width + if preview { PREVIEW_COLUMN + 1 } else { 0 };
+        let center = (bounds.x() + bounds.width() / 2.0).round() as i32;
+        let inset = ((total + 1) / 2 + EDGE).min(window.width() / 2);
+        let offset = center.clamp(inset, window.width() - inset) - center;
+        if popover.offset() != (offset, 0) {
+            popover.set_offset(offset, 0);
+        }
+        let bottom = (bounds.y() + bounds.height()).ceil() as i32;
+        let hint = ui.hint.measure(gtk::Orientation::Vertical, total).1;
+        let height = (window.height() - bottom - hint - 2 * EDGE).clamp(1, 420);
+        ui.list_scroll.set_width_request(width);
+        ui.list_scroll.set_max_content_height(height);
+        ui.preview.set_width_request(PREVIEW_COLUMN);
+        ui.preview.set_max_content_height(height);
+        if ui.preview.get_visible() != preview {
+            ui.preview.set_visible(preview);
+            if preview {
+                self.show_preview(self.selected_index().map(|i| i as i32));
+            }
+        }
     }
 
     fn setup_entry(&self) {
@@ -527,9 +550,7 @@ impl LexJumpBar {
     fn move_selection(&self, delta: i32) {
         let imp = self.imp();
         let count = imp.search.borrow().current_hits().len() as i32;
-        let Some(results) = imp.results.get() else {
-            return;
-        };
+        let results = &imp.popover.get().unwrap().imp().results;
         if count == 0 {
             return;
         }
@@ -549,8 +570,10 @@ impl LexJumpBar {
 
     fn selected_index(&self) -> Option<usize> {
         self.imp()
-            .results
+            .popover
             .get()?
+            .imp()
+            .results
             .selected_row()
             .and_then(|r| usize::try_from(r.index()).ok())
     }
@@ -662,9 +685,7 @@ impl LexJumpBar {
 
     fn render_hits(&self) {
         let imp = self.imp();
-        let Some(results) = imp.results.get() else {
-            return;
-        };
+        let results = &imp.popover.get().unwrap().imp().results;
         let hits = imp.search.borrow().current_hits().to_vec();
         results.remove_all();
         for hit in &hits {
@@ -678,9 +699,7 @@ impl LexJumpBar {
                 .build();
             results.append(&row);
         }
-        if let Some(preview) = imp.preview.get() {
-            preview.set_visible(!imp.compact.get() && !hits.is_empty());
-        }
+
         if let Some(first) = results.row_at_index(0) {
             results.select_row(Some(&first));
         }
@@ -696,13 +715,11 @@ impl LexJumpBar {
         let hit = index
             .and_then(|i| usize::try_from(i).ok())
             .and_then(|i| imp.search.borrow().current_hits().get(i).cloned());
-        let (Some(title), Some(subtitle), Some(body)) = (
-            imp.preview_title.get(),
-            imp.preview_subtitle.get(),
-            imp.preview_body.get(),
-        ) else {
-            return;
-        };
+        let ui = imp.popover.get().unwrap().imp();
+        let serial = imp.preview_serial.get().wrapping_add(1);
+        imp.preview_serial.set(serial);
+        ui.preview.vadjustment().set_value(0.0);
+        let (title, subtitle, body) = (&ui.preview_title, &ui.preview_subtitle, &ui.preview_body);
         let Some(hit) = hit else {
             title.set_text("");
             subtitle.set_text("");
@@ -720,11 +737,9 @@ impl LexJumpBar {
             return;
         }
         body.set_text("");
-        if imp.compact.get() {
+        if !ui.preview.get_visible() {
             return;
         }
-        let serial = imp.preview_serial.get().wrapping_add(1);
-        imp.preview_serial.set(serial);
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = bar)]
             self,
@@ -739,8 +754,8 @@ impl LexJumpBar {
                 };
                 imp.previews.borrow_mut().insert(norm_id, text.clone());
                 if imp.preview_serial.get() == serial {
-                    if let Some(body) = imp.preview_body.get() {
-                        body.set_text(&text);
+                    if let Some(popover) = imp.popover.get() {
+                        popover.imp().preview_body.set_text(&text);
                     }
                 }
             }
@@ -751,6 +766,7 @@ impl LexJumpBar {
         let imp = self.imp();
         if let Some(popover) = imp.popover.get() {
             if !popover.is_visible() {
+                self.fit_popup();
                 popover.popup();
             }
         }
@@ -991,6 +1007,85 @@ mod tests {
         assert!(!state.fail(s2));
         assert!(state.apply(s3, vec![hit_with_id(812, "§ 812", "Herausgabe", "BGB")]));
         assert_eq!(state.selected_norm_id(Some(0)), Some(812));
+    }
+
+    #[test]
+    #[ignore = "Benötigt eine grafische Sitzung"]
+    fn responsive_layout() {
+        adw::init().unwrap();
+        gio::resources_register_include!("gesetze.gresource").unwrap();
+        let bar = LexJumpBar::new();
+        let view = crate::widgets::LexNormView::new();
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&bar);
+        content.append(&view);
+        view.set_vexpand(true);
+        let window = gtk::Window::builder()
+            .child(&content)
+            .decorated(false)
+            .build();
+        let popover = bar.imp().popover.get().unwrap();
+        let ui = popover.imp();
+        for _ in 0..15 {
+            ui.results
+                .append(&adw::ActionRow::builder().title("§ 1").build());
+        }
+        let settle = || {
+            glib::MainContext::default().block_on(glib::timeout_future(Duration::from_millis(300)))
+        };
+        for (width, height, preview) in [
+            (360, 294, false),
+            (1000, 700, true),
+            (1000, 294, true),
+            (820, 350, true),
+            (680, 350, false),
+            (360, 294, false),
+        ] {
+            bar.set_margin_start(if width >= 820 { 240 } else { 0 });
+            window.set_default_size(width, height);
+            window.present();
+            settle();
+            bar.popup();
+            ui.preview_body
+                .set_text(&"Eine lange Vorschau ".repeat(100));
+            settle();
+            let surface = popover.surface().unwrap().downcast::<gdk::Popup>().unwrap();
+            eprintln!(
+                "{}x{} popup {}x{} at {},{}",
+                window.width(),
+                window.height(),
+                surface.width(),
+                surface.height(),
+                surface.position_x(),
+                surface.position_y()
+            );
+            assert!(
+                surface.position_x() >= 0
+                    && surface.position_x() + surface.width() <= window.width()
+            );
+            assert!(
+                surface.position_y() >= 0
+                    && surface.position_y() + surface.height() <= window.height()
+            );
+            assert_eq!(ui.preview.get_visible(), preview);
+            assert_eq!(
+                view.imp().text_view.justification(),
+                if width < 560 {
+                    gtk::Justification::Left
+                } else {
+                    gtk::Justification::Fill
+                }
+            );
+        }
+        window.destroy();
+    }
+
+    #[test]
+    fn popup_fits_narrow_and_wide_windows() {
+        assert_eq!(popup_columns(360, false), (280, false));
+        assert_eq!(popup_columns(700, false), (340, false));
+        assert_eq!(popup_columns(900, true), (340, false));
+        assert_eq!(popup_columns(900, false), (340, true));
     }
 
     #[test]

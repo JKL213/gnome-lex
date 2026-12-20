@@ -11,7 +11,7 @@ endif
 cargo_env = environment()
 cargo_env.set('CARGO_HOME', meson.project_build_root() / 'cargo-home')
 cargo_env.set('APP_ID', application_id)
-cargo_env.set('VERSION', meson.project_version() + version_suffix)
+cargo_env.set('VERSION', meson.project_version())
 cargo_env.set('PROFILE', get_option('profile'))
 cargo_env.set('LOCALEDIR', localedir)
 cargo_env.set('PKGDATADIR', pkgdatadir)

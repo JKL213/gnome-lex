@@ -306,6 +306,22 @@ fn law_suffix(text: &str, pos: usize, current_law: &str) -> Option<(usize, LawRe
             return Some((save, LawRef::Unknown));
         }
     }
+    // Zusammengesetzte Kürzel vollständig lesen, bevor „GO“ als eigenes Gesetz gilt.
+    for name in ["GO NRW", "PolG NRW", "BauO NRW", "Verf NRW"] {
+        if c.rest()
+            .strip_prefix(name)
+            .is_some_and(|tail| !tail.starts_with(char::is_alphanumeric))
+        {
+            return Some((
+                c.pos + name.len(),
+                if current_law == name {
+                    LawRef::Same
+                } else {
+                    LawRef::Abbrev(name.into())
+                },
+            ));
+        }
+    }
     let token: String = c
         .rest()
         .chars()
@@ -322,6 +338,16 @@ fn law_suffix(text: &str, pos: usize, current_law: &str) -> Option<(usize, LawRe
     {
         return None;
     }
+    let token = match (token.as_str(), current_law) {
+        ("GO", "GO NRW" | "PolG NRW" | "BauO NRW" | "Verf NRW") => "GO NRW".to_owned(),
+        ("BauO" | "PolG", "GO NRW" | "PolG NRW" | "BauO NRW" | "Verf NRW") => {
+            format!("{token} NRW")
+        }
+        ("GO", "BV" | "PAG" | "BayBO" | "GO" | "BayVerf") => token,
+        ("GO", _) => return Some((end, LawRef::Unknown)),
+        ("BayVerf", _) => "BV".to_owned(),
+        _ => token,
+    };
     let law = if token.eq_ignore_ascii_case(current_law) {
         LawRef::Same
     } else {
@@ -654,6 +680,20 @@ mod tests {
             .target
             .enbez_candidates()
             .contains(&"Art 229 § 34".to_string()));
+    }
+
+    #[test]
+    fn state_law_references() {
+        for (text, law, expected) in [
+            ("§ 1 GO NRW", "BGB", LawRef::Abbrev("GO NRW".into())),
+            ("§ 1 GO", "BauO NRW", LawRef::Abbrev("GO NRW".into())),
+            ("Art. 1 GO", "GO", LawRef::Same),
+            ("§ 1 GO", "BGB", LawRef::Unknown),
+            ("Art. 2 BayVerf", "BV", LawRef::Same),
+            ("§ 2 BauO NRW", "BauO NRW", LawRef::Same),
+        ] {
+            assert_eq!(find_references(text, law)[0].target.law, expected);
+        }
     }
 
     #[test]

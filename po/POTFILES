@@ -8,6 +8,7 @@ data/ui/norm_view.blp
 data/ui/outline_row.blp
 data/ui/preferences.blp
 data/ui/jump_bar.blp
+data/ui/jump_popover.blp
 data/ui/window.blp
 src/application.rs
 src/widgets/download_center.rs
@@ -21,3 +22,4 @@ src/widgets/preferences.rs
 src/widgets/jump_bar.rs
 src/window.rs
 src/model/mod.rs
+src/importer/mod.rs

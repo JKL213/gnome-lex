@@ -38,7 +38,7 @@
     <control>touch</control>
   </supports>
   <releases>
-    <release version="0.1.0" date="2026-09-22">
+    <release version="@version@" type="development" date="2026-09-22">
       <description>
         <p>Erste Version: BGB lesen, suchen, verweisen, annotieren.</p>
       </description>

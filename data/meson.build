@@ -1,4 +1,5 @@
 desktop_conf = configuration_data()
+desktop_conf.set('version', meson.project_version())
 desktop_conf.set('app_id', application_id)
 desktop_file = i18n.merge_file(
   input: configure_file(
@@ -77,7 +78,9 @@ blueprint_sources = files(
   'ui/annotation_row.blp',
   'ui/search_row.blp',
   'ui/jump_bar.blp',
+  'ui/jump_popover.blp',
   'ui/download_center.blp',
+  'ui/download_row.blp',
   'ui/flashcards.blp',
   'ui/preferences.blp',
   'ui/shortcuts.blp',

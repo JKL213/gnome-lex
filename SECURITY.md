@@ -6,8 +6,8 @@ Da sich gnome-lex in einer frühen Entwicklungsphase befindet, werden Sicherheit
 
 | Version | Unterstützt |
 | ------- | ------------------ |
-| >= 0.1.x| :white_check_mark: |
-| < 0.1.0 | :x:                |
+| >= v0.01.0000-dev | :white_check_mark: |
+| < v0.01.0000-dev | :x:                |
 
 ## Sicherheitslücken melden
 

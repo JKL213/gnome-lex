@@ -200,6 +200,8 @@ fn push_text(parent: &mut Element, text: &str) {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ParsedLawMeta {
+    pub source_url: Option<String>,
+    pub content_hash: Option<String>,
     pub doknr: String,
     pub builddate: String,
     pub jurabk: String,
@@ -410,6 +412,7 @@ fn law_meta(dom: &Element, first: &Element) -> ParsedLawMeta {
         fundstelle: None,
         stand: None,
         neufassung: None,
+        ..Default::default()
     };
     if let Some(md) = md {
         if let Some(fs) = md.child("fundstelle") {
