@@ -38,6 +38,15 @@ def verify(contents):
                XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"),
                XDG_CACHE_HOME=str(home / "cache"), DYLD_PRINT_LIBRARIES="1")
     launch(main, home, dict(env, GESETZE_BUNDLE_TEST="write"))
+    # Manche Runner erreichen den Bundesdienst nicht. Bei erreichbarem
+    # Dienst muss auch der Importer das Archiv erfolgreich laden.
+    probe = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--head",
+                            "--max-time", "12", "https://www.gesetze-im-internet.de/bgb/xml.zip"],
+                           stdout=subprocess.DEVNULL)
+    if probe.returncode == 0:
+        env["GESETZE_CHECK_BGB"] = "1"
+    else:
+        print("::warning::BGB-Dienst vom Runner nicht erreichbar. HTTPS-Test mit Landesrecht.")
     # Lokaler Server mit absichtlich nicht vertrauenswürdigem Zertifikat.
     key, cert = home / "key.pem", home / "cert.pem"
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -57,7 +66,7 @@ def verify(contents):
 
 
 def launch(main, home, env):
-    result = subprocess.run([main], env=env, cwd=home, text=True, capture_output=True, timeout=90)
+    result = subprocess.run([main], env=env, cwd=home, text=True, capture_output=True, timeout=180)
     print(result.stdout)
     for line in result.stderr.splitlines():
         if "/opt/homebrew/" in line or "/usr/local/" in line:

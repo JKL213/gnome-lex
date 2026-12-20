@@ -35,9 +35,13 @@ pub async fn run(window: LexWindow) {
         }
     }
     if cfg!(target_os = "macos") {
+        // Die nativen Fensterübergänge laufen auf macOS asynchron.
+        gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
         window.close();
         assert!(!window.is_visible());
+        gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
         app.activate();
+        gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
         assert!(window.is_visible());
         assert_eq!(
             app.windows().iter().filter(|w| w.is::<LexWindow>()).count(),
@@ -77,11 +81,19 @@ async fn check_https() {
         .await
         .unwrap_err();
     assert!(error.matches(gio::TlsError::BadCertificate), "{error}");
-    let archive = crate::importer::download(
-        &crate::importer::Source::by_slug("bgb").unwrap().url(),
-        |_, _| {},
-    )
-    .await
-    .unwrap();
-    assert!(archive.starts_with(b"PK"), "Kein ZIP-Archiv");
+    println!("TLS: nicht vertrauenswürdiges Zertifikat abgelehnt");
+    let source = crate::importer::Source::by_slug("by-bayverf").unwrap();
+    let law = crate::importer::download(&source.url(), |_, _| {})
+        .await
+        .unwrap();
+    assert!(std::str::from_utf8(&law).unwrap().contains(source.name));
+    println!("HTTPS: Landesgesetz geladen");
+    if std::env::var("GESETZE_CHECK_BGB").as_deref() == Ok("1") {
+        let source = crate::importer::Source::by_slug("bgb").unwrap();
+        let archive = crate::importer::download(&source.url(), |_, _| {})
+            .await
+            .unwrap();
+        assert!(archive.starts_with(b"PK"), "Kein ZIP-Archiv");
+        println!("HTTPS: BGB-Archiv geladen");
+    }
 }
