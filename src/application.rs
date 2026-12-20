@@ -51,7 +51,14 @@ mod imp {
                     if window.is_mapped() {
                         let window = window.clone();
                         glib::idle_add_local_once(move || {
-                            glib::spawn_future_local(crate::startup_test::run(window));
+                            let app = window.application().expect("Hauptfenster ohne Anwendung");
+                            let check = glib::spawn_future_local(crate::startup_test::run(window));
+                            glib::spawn_future_local(async move {
+                                if let Err(err) = check.await {
+                                    eprintln!("Startprüfung fehlgeschlagen: {err}");
+                                    app.quit();
+                                }
+                            });
                         });
                         glib::ControlFlow::Break
                     } else {

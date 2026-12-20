@@ -9,17 +9,28 @@ use crate::{
     window::LexWindow,
 };
 
+// GTK vereinheitlicht ISO_Left_Tab bei der Registrierung zu Umschalt+Tab.
+fn normalized(key: &str) -> (gtk::gdk::Key, gtk::gdk::ModifierType) {
+    let (key, modifiers) = gtk::accelerator_parse(key).expect("Ungültiges Kürzel");
+    if key == gtk::gdk::Key::ISO_Left_Tab {
+        (
+            gtk::gdk::Key::Tab,
+            modifiers | gtk::gdk::ModifierType::SHIFT_MASK,
+        )
+    } else {
+        (key, modifiers)
+    }
+}
+
 pub async fn run(window: LexWindow) {
     let app = window.application().expect("Hauptfenster ohne Anwendung");
     for &(action, _) in shortcuts::ACTIONS {
         let registered = app.accels_for_action(action);
         for key in shortcuts::accelerators(action) {
-            let parsed = gtk::accelerator_parse(&key).expect("Ungültiges Kürzel");
+            let parsed = normalized(&key);
             assert!(
-                registered
-                    .iter()
-                    .any(|k| gtk::accelerator_parse(k) == Some(parsed)),
-                "{action}: {key}"
+                registered.iter().any(|k| normalized(k) == parsed),
+                "{action}: {key}, registriert: {registered:?}"
             );
         }
     }
