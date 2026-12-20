@@ -105,6 +105,10 @@ mod imp {
         #[template_child]
         pub tab_overview: TemplateChild<adw::TabOverview>,
         #[template_child]
+        pub split_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub tab_button: TemplateChild<adw::TabButton>,
+        #[template_child]
         pub new_tab_button: TemplateChild<gtk::Button>,
         /// Zuletzt ausgewählter Tab (wird beim Wechsel in den Hintergrund gestellt).
         pub last_reader: RefCell<Option<LexReader>>,
@@ -203,6 +207,24 @@ mod imp {
                 .set_paintable(Some(&adw::SpinnerPaintable::new(Some(&*self.busy_page))));
             obj.setup_download_buttons();
             obj.setup_outline();
+            for button in [
+                self.favorite_button.upcast_ref::<gtk::Widget>(),
+                self.notes_button.upcast_ref(),
+                self.split_button.upcast_ref(),
+                self.tab_button.upcast_ref(),
+                self.new_tab_button.upcast_ref(),
+            ] {
+                let action = button
+                    .dynamic_cast_ref::<gtk::Actionable>()
+                    .unwrap()
+                    .action_name()
+                    .unwrap();
+                if let Some(text) = button.tooltip_text() {
+                    button.set_tooltip_text(Some(
+                        &text.replace("{shortcut}", &crate::platform::shortcuts::label(&action)),
+                    ));
+                }
+            }
             obj.setup_tabs();
             obj.setup_font_size();
             obj.setup_breakpoint();
@@ -1783,7 +1805,7 @@ impl LexWindow {
     }
 
     /// Klick auf einen Verweis im Text: Gesetz und Norm auflösen und
-    /// anzeigen (Strg+Klick in der zweiten Ansicht).
+    /// anzeigen ({primary}+Klick in der zweiten Ansicht).
     fn navigate_reference(&self, pane: u32, target: NormRef, other_pane: bool) {
         let Some(info) = self.reader().pane_info(pane) else {
             return;
@@ -2343,9 +2365,12 @@ impl LexWindow {
     fn setup_favorites(&self) {
         let imp = self.imp();
         let placeholder = gtk::Label::builder()
-            .label(gettext(
-                "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D.",
-            ))
+            .label(
+                gettext("Noch keine Favoriten. Stern in der Kopfleiste oder {shortcut}.").replace(
+                    "{shortcut}",
+                    &crate::platform::shortcuts::label("win.toggle-favorite"),
+                ),
+            )
             .wrap(true)
             .justify(gtk::Justification::Center)
             .margin_top(24)

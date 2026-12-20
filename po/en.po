@@ -205,8 +205,8 @@ msgid "Lernstand _zurücksetzen"
 msgstr "_Reset Progress"
 
 #: data/ui/jump_bar.blp:18
-msgid "Springen … (Super+K)"
-msgstr "Jump to … (Super+K)"
+msgid "Springen … ({shortcut})"
+msgstr "Jump to … ({shortcut})"
 
 #: data/ui/jump_bar.blp:22
 msgid "Springen zu Norm, Gesetz oder Stichwort"
@@ -265,8 +265,8 @@ msgid "Schriftgröße des Gesetzestexts"
 msgstr "Font size of the law text"
 
 #: data/ui/preferences.blp:60
-msgid "In Punkt; auch über Strg+Plus und Strg+Minus"
-msgstr "In points; also via Ctrl+Plus and Ctrl+Minus"
+msgid "In Punkt; auch über {zoom_in} und {zoom_out}"
+msgstr "In points; also via {zoom_in} and {zoom_out}"
 
 #: data/ui/preferences.blp:72
 msgid "Aktualisierung"
@@ -358,24 +358,24 @@ msgid "Verlauf leeren"
 msgstr "Clear history"
 
 #: data/ui/window.blp:417
-msgid "Favorit (Strg+D)"
-msgstr "Favorite (Ctrl+D)"
+msgid "Favorit ({shortcut})"
+msgstr "Favorite ({shortcut})"
 
 #: data/ui/window.blp:424
-msgid "Schema / Notiz (Strg+Umschalt+N)"
-msgstr "Schema / note (Ctrl+Shift+N)"
+msgid "Schema / Notiz ({shortcut})"
+msgstr "Schema / note ({shortcut})"
 
 #: data/ui/window.blp:431
-msgid "Geteilte Ansicht (Strg+Umschalt+D)"
-msgstr "Split view (Ctrl+Shift+D)"
+msgid "Geteilte Ansicht ({shortcut})"
+msgstr "Split view ({shortcut})"
 
 #: data/ui/window.blp:438
-msgid "Tab-Übersicht (Strg+Umschalt+O)"
-msgstr "Tab overview (Ctrl+Shift+O)"
+msgid "Tab-Übersicht ({shortcut})"
+msgstr "Tab overview ({shortcut})"
 
 #: data/ui/window.blp:445
-msgid "Neuer Tab (Strg+T)"
-msgstr "New tab (Ctrl+T)"
+msgid "Neuer Tab ({shortcut})"
+msgstr "New tab ({shortcut})"
 
 #: data/ui/window.blp:487
 msgid "_Springen …"
@@ -772,8 +772,8 @@ msgstr "{n} removed"
 
 #: src/widgets/jump_bar.rs:268
 msgid ""
-"Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt"
-msgstr "Enter opens · Ctrl+Enter opens in the second pane · Tab completes"
+"Eingabe öffnet · {primary}+Eingabe in der zweiten Ansicht · Tab vervollständigt"
+msgstr "Enter opens · {primary}+Enter opens in the second pane · Tab completes"
 
 #: src/widgets/jump_bar.rs:827
 msgid "[Tabelle]"
@@ -802,10 +802,10 @@ msgstr "Jump to footnote"
 #: src/widgets/norm_view.rs:1879
 msgid ""
 "{target} öffnen\n"
-"Strg+Klick: in der zweiten Ansicht öffnen"
+"{primary}+Klick: in der zweiten Ansicht öffnen"
 msgstr ""
 "Open {target}\n"
-"Ctrl+click: open in the second pane"
+"{primary}+click: open in the second pane"
 
 #: src/widgets/norm_view.rs:2833 src/widgets/norm_view.rs:3379
 msgid "Markieren"
@@ -840,8 +840,8 @@ msgid "Anschlussnorm"
 msgstr "Follow-up provision"
 
 #: src/widgets/norm_view.rs:3323
-msgid "Klick öffnet, Strg+Klick in der zweiten Ansicht"
-msgstr "Click opens, Ctrl+click opens in the second pane"
+msgid "Klick öffnet, {primary}+Klick in der zweiten Ansicht"
+msgstr "Click opens, {primary}+click opens in the second pane"
 
 #: src/widgets/norm_view.rs:3354
 msgid "{ref} öffnen"
@@ -1010,8 +1010,8 @@ msgid "Norm {enbez} wurde nicht gefunden."
 msgstr "Provision {enbez} was not found."
 
 #: src/window.rs:2342
-msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
-msgstr "No favorites yet. Use the star in the header bar or Ctrl+D."
+msgid "Noch keine Favoriten. Stern in der Kopfleiste oder {shortcut}."
+msgstr "No favorites yet. Use the star in the header bar or {shortcut}."
 
 #: src/window.rs:2418
 msgid "Nicht mehr vorhanden"
@@ -1048,3 +1048,7 @@ msgid_plural "{laws} und {n} weitere"
 
 msgstr[0] "{laws} and {n} more"
 msgstr[1] "{laws} and {n} more"
+
+#: src/platform/shortcuts.rs
+msgid "Strg"
+msgstr "Ctrl"

@@ -13,6 +13,7 @@ mod model;
 mod platform;
 mod refs;
 mod settings;
+mod startup_test;
 mod widgets;
 mod window;
 

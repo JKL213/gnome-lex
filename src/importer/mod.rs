@@ -279,6 +279,7 @@ pub async fn download(
     url: &str,
     mut progress: impl FnMut(u64, Option<u64>),
 ) -> Result<Vec<u8>, ImportError> {
+    crate::platform::prepare_tls().await?;
     let session = soup::Session::new();
     // Ein abschließendes Leerzeichen lässt libsoup seine eigene Kennung anhängen.
     session.set_user_agent(&format!("gesetze/{VERSION} "));

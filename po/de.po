@@ -194,7 +194,7 @@ msgid "Lernstand _zurücksetzen"
 msgstr ""
 
 #: data/ui/jump_bar.blp:18
-msgid "Springen … (Super+K)"
+msgid "Springen … ({shortcut})"
 msgstr ""
 
 #: data/ui/jump_bar.blp:22
@@ -254,7 +254,7 @@ msgid "Schriftgröße des Gesetzestexts"
 msgstr ""
 
 #: data/ui/preferences.blp:60
-msgid "In Punkt; auch über Strg+Plus und Strg+Minus"
+msgid "In Punkt; auch über {zoom_in} und {zoom_out}"
 msgstr ""
 
 #: data/ui/preferences.blp:72
@@ -346,23 +346,23 @@ msgid "Verlauf leeren"
 msgstr ""
 
 #: data/ui/window.blp:417
-msgid "Favorit (Strg+D)"
+msgid "Favorit ({shortcut})"
 msgstr ""
 
 #: data/ui/window.blp:424
-msgid "Schema / Notiz (Strg+Umschalt+N)"
+msgid "Schema / Notiz ({shortcut})"
 msgstr ""
 
 #: data/ui/window.blp:431
-msgid "Geteilte Ansicht (Strg+Umschalt+D)"
+msgid "Geteilte Ansicht ({shortcut})"
 msgstr ""
 
 #: data/ui/window.blp:438
-msgid "Tab-Übersicht (Strg+Umschalt+O)"
+msgid "Tab-Übersicht ({shortcut})"
 msgstr ""
 
 #: data/ui/window.blp:445
-msgid "Neuer Tab (Strg+T)"
+msgid "Neuer Tab ({shortcut})"
 msgstr ""
 
 #: data/ui/window.blp:487
@@ -758,7 +758,7 @@ msgstr ""
 
 #: src/widgets/jump_bar.rs:268
 msgid ""
-"Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt"
+"Eingabe öffnet · {primary}+Eingabe in der zweiten Ansicht · Tab vervollständigt"
 msgstr ""
 
 #: src/widgets/jump_bar.rs:827
@@ -788,7 +788,7 @@ msgstr ""
 #: src/widgets/norm_view.rs:1879
 msgid ""
 "{target} öffnen\n"
-"Strg+Klick: in der zweiten Ansicht öffnen"
+"{primary}+Klick: in der zweiten Ansicht öffnen"
 msgstr ""
 
 #: src/widgets/norm_view.rs:2833 src/widgets/norm_view.rs:3379
@@ -824,7 +824,7 @@ msgid "Anschlussnorm"
 msgstr ""
 
 #: src/widgets/norm_view.rs:3323
-msgid "Klick öffnet, Strg+Klick in der zweiten Ansicht"
+msgid "Klick öffnet, {primary}+Klick in der zweiten Ansicht"
 msgstr ""
 
 #: src/widgets/norm_view.rs:3354
@@ -994,7 +994,7 @@ msgid "Norm {enbez} wurde nicht gefunden."
 msgstr ""
 
 #: src/window.rs:2342
-msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
+msgid "Noch keine Favoriten. Stern in der Kopfleiste oder {shortcut}."
 msgstr ""
 
 #: src/window.rs:2418
@@ -1030,3 +1030,8 @@ msgid "{laws} und {n} weiteres"
 msgid_plural "{laws} und {n} weitere"
 msgstr[0] ""
 msgstr[1] ""
+
+
+#: src/platform/shortcuts.rs
+msgid "Strg"
+msgstr "Strg"

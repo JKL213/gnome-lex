@@ -319,6 +319,18 @@ impl LexJumpBar {
         let imp = self.imp();
         let popover: LexJumpPopover = glib::Object::new();
         popover.set_parent(self);
+        let hint = &popover.imp().hint;
+        hint.set_label(
+            &hint
+                .label()
+                .replace("{primary}", &crate::platform::shortcuts::primary_label()),
+        );
+        if let Some(text) = imp.entry.placeholder_text() {
+            imp.entry.set_placeholder_text(Some(&text.replace(
+                "{shortcut}",
+                &crate::platform::shortcuts::label("win.quick-search"),
+            )));
+        }
         let results = &popover.imp().results;
         // Auch reine Höhenänderungen und Verschiebungen der Leiste erfassen.
         // Nach dem Layout liegen die endgültigen Fensterkoordinaten vor.
@@ -465,7 +477,7 @@ impl LexJumpBar {
 
     fn on_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
         let imp = self.imp();
-        let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
+        let ctrl = state.contains(crate::platform::shortcuts::primary_modifier());
         match key {
             gdk::Key::Down => {
                 self.move_selection(1);

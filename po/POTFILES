@@ -23,3 +23,4 @@ src/widgets/jump_bar.rs
 src/window.rs
 src/model/mod.rs
 src/importer/mod.rs
+src/platform/shortcuts.rs

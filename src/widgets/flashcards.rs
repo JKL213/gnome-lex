@@ -323,7 +323,8 @@ impl LexFlashcards {
             move |_, key, _, modifiers| {
                 let blocking = gdk::ModifierType::CONTROL_MASK
                     | gdk::ModifierType::ALT_MASK
-                    | gdk::ModifierType::SUPER_MASK;
+                    | gdk::ModifierType::SUPER_MASK
+                    | gdk::ModifierType::META_MASK;
                 if !this.is_studying() || modifiers.intersects(blocking) {
                     return glib::Propagation::Proceed;
                 }

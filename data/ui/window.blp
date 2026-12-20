@@ -414,35 +414,35 @@ template $LexWindow : Adw.ApplicationWindow {
                             [end]
                             ToggleButton favorite_button {
                               icon-name: "non-starred-symbolic";
-                              tooltip-text: _("Favorit (Strg+D)");
+                              tooltip-text: _("Favorit ({shortcut})");
                               action-name: "win.toggle-favorite";
                             }
 
                             [end]
                             ToggleButton notes_button {
                               icon-name: "document-edit-symbolic";
-                              tooltip-text: _("Schema / Notiz (Strg+Umschalt+N)");
+                              tooltip-text: _("Schema / Notiz ({shortcut})");
                               action-name: "win.toggle-notes";
                             }
 
                             [end]
                             ToggleButton split_button {
                               icon-name: "view-dual-symbolic";
-                              tooltip-text: _("Geteilte Ansicht (Strg+Umschalt+D)");
+                              tooltip-text: _("Geteilte Ansicht ({shortcut})");
                               action-name: "win.split";
                             }
 
                             [end]
                             Adw.TabButton tab_button {
                               view: tab_view;
-                              tooltip-text: _("Tab-Übersicht (Strg+Umschalt+O)");
+                              tooltip-text: _("Tab-Übersicht ({shortcut})");
                               action-name: "win.tab-overview";
                             }
 
                             [end]
                             Button new_tab_button {
                               icon-name: "tab-new-symbolic";
-                              tooltip-text: _("Neuer Tab (Strg+T)");
+                              tooltip-text: _("Neuer Tab ({shortcut})");
                               action-name: "win.new-tab";
                             }
                           }

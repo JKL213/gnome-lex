@@ -1843,7 +1843,7 @@ impl LexNormView {
                 if let Some(link) = view.link_at(x, y) {
                     let new_tab = gesture
                         .current_event_state()
-                        .contains(gtk::gdk::ModifierType::CONTROL_MASK);
+                        .contains(crate::platform::shortcuts::primary_modifier());
                     view.follow_link(&link, new_tab);
                     gesture.set_state(gtk::EventSequenceState::Claimed);
                     return;
@@ -1859,7 +1859,7 @@ impl LexNormView {
             self,
             move |_, x, y| view.set_hovered_link(view.link_range_at(x, y))
         ));
-        // Tooltip über Verweisen: Ziel und Hinweis auf Strg+Klick.
+        // Tooltip über Verweisen: Ziel und Hinweis auf {primary}+Klick.
         imp.text_view.set_has_tooltip(true);
         imp.text_view.connect_query_tooltip(glib::clone!(
             #[weak(rename_to = view)]
@@ -1876,7 +1876,8 @@ impl LexNormView {
                 let text = match link {
                     LinkTarget::Footnote(_) => gettext("Zur Fußnote springen"),
                     LinkTarget::Reference(target) => {
-                        gettext("{target} öffnen\nStrg+Klick: in der zweiten Ansicht öffnen")
+                        gettext("{target} öffnen\n{primary}+Klick: in der zweiten Ansicht öffnen")
+                            .replace("{primary}", &crate::platform::shortcuts::primary_label())
                             .replace("{target}", &target.label())
                     }
                 };
@@ -2025,7 +2026,7 @@ impl LexNormView {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
                 let other_pane = gesture
                     .current_event_state()
-                    .contains(gtk::gdk::ModifierType::CONTROL_MASK);
+                    .contains(crate::platform::shortcuts::primary_modifier());
                 view.follow_link(&LinkTarget::Reference(slot.hint.hint.target()), other_pane);
             }
         ));
@@ -3320,7 +3321,10 @@ fn hint_tooltip_markup(hint: &MarginHint) -> String {
         "{head}\n{}: {}\n<span size=\"small\" alpha=\"65%\">{}</span>",
         escape(&direction),
         escape(hint.hint.reason),
-        escape(&gettext("Klick öffnet, Strg+Klick in der zweiten Ansicht"))
+        escape(
+            &gettext("Klick öffnet, {primary}+Klick in der zweiten Ansicht")
+                .replace("{primary}", &crate::platform::shortcuts::primary_label())
+        )
     )
 }
 

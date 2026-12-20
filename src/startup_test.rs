@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+//! Startprüfung für Entwicklungsbuilds mit isolierten CI-Daten.
+use gtk::{gio, prelude::*};
+
+use crate::{
+    config::{APP_ID, VERSION},
+    platform::shortcuts,
+    window::LexWindow,
+};
+
+pub async fn run(window: LexWindow) {
+    let app = window.application().expect("Hauptfenster ohne Anwendung");
+    for &(action, _) in shortcuts::ACTIONS {
+        let registered = app.accels_for_action(action);
+        for key in shortcuts::accelerators(action) {
+            let parsed = gtk::accelerator_parse(&key).expect("Ungültiges Kürzel");
+            assert!(
+                registered
+                    .iter()
+                    .any(|k| gtk::accelerator_parse(k) == Some(parsed)),
+                "{action}: {key}"
+            );
+        }
+    }
+    if cfg!(target_os = "macos") {
+        window.close();
+        assert!(!window.is_visible());
+        app.activate();
+        assert!(window.is_visible());
+        assert_eq!(
+            app.windows().iter().filter(|w| w.is::<LexWindow>()).count(),
+            1
+        );
+    }
+    assert!(gio::TlsBackend::default().supports_tls(), "TLS fehlt");
+    match std::env::var("GESETZE_BUNDLE_TEST").as_deref() {
+        Ok("write") => {
+            let settings = crate::settings::settings();
+            settings.set_string("language", "en").unwrap();
+            gio::Settings::sync();
+        }
+        Ok("read") => {
+            assert_eq!(crate::settings::preferred_language().as_deref(), Some("en"));
+            check_https().await;
+            println!("GESETZE_BUNDLE_OK");
+        }
+        _ => {}
+    }
+    println!("GESETZE_READY {APP_ID} {VERSION}");
+    app.quit();
+}
+
+async fn check_https() {
+    use soup::prelude::*;
+    crate::platform::prepare_tls().await.unwrap();
+    let session = soup::Session::new();
+    session.set_timeout(20);
+    let port: u16 = std::env::var("GESETZE_TLS_TEST_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let msg = soup::Message::new("GET", &format!("https://127.0.0.1:{port}/")).unwrap();
+    let error = session
+        .send_future(&msg, gtk::glib::Priority::DEFAULT)
+        .await
+        .unwrap_err();
+    assert!(error.matches(gio::TlsError::BadCertificate), "{error}");
+    let archive = crate::importer::download(
+        &crate::importer::Source::by_slug("bgb").unwrap().url(),
+        |_, _| {},
+    )
+    .await
+    .unwrap();
+    assert!(archive.starts_with(b"PK"), "Kein ZIP-Archiv");
+}

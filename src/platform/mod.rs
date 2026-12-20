@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Ressourcen relativ zur ausführbaren Datei, unabhängig vom Arbeitsverzeichnis.
+pub mod shortcuts;
+
 use std::path::{Path, PathBuf};
 
 use crate::config::{GSCHEMA_DIR, LOCALEDIR};
@@ -24,6 +26,11 @@ fn resource_dir() -> Option<PathBuf> {
 
 /// Vor dem ersten GIO-Zugriff und vor dem Start weiterer Threads aufrufen.
 pub fn init() {
+    // Ohne Sitzungsbus braucht macOS ein dauerhaftes Backend. Explizite
+    // Vorgaben (z. B. memory für Tests) haben Vorrang.
+    if cfg!(target_os = "macos") && std::env::var_os("GSETTINGS_BACKEND").is_none() {
+        std::env::set_var("GSETTINGS_BACKEND", "keyfile");
+    }
     if let Some(resources) = resource_dir() {
         let modules = resources.parent().unwrap().join("Frameworks/gio");
         if modules.is_dir() {
@@ -86,6 +93,30 @@ pub fn schema_dirs() -> Vec<PathBuf> {
     ));
     dirs.dedup();
     dirs
+}
+
+/// Die gebündelte GnuTLS-Bibliothek kennt sonst nur den Zertifikatspfad
+/// des Build-Rechners. Die Vertrauensanker einmal außerhalb des UI-Threads laden.
+pub async fn prepare_tls() -> Result<(), gtk::glib::Error> {
+    use gtk::{gio, prelude::*};
+    static READY: std::sync::OnceLock<Result<(), gtk::glib::Error>> = std::sync::OnceLock::new();
+    let Some(resources) = resource_dir() else {
+        return Ok(());
+    };
+    if let Some(result) = READY.get() {
+        return result.clone();
+    }
+    gio::spawn_blocking(move || {
+        READY
+            .get_or_init(|| {
+                let database = gio::TlsFileDatabase::new(resources.join("cacert.pem"))?;
+                gio::TlsBackend::default().set_default_database(Some(&database));
+                Ok(())
+            })
+            .clone()
+    })
+    .await
+    .expect("TLS-Initialisierung abgebrochen")
 }
 
 #[cfg(test)]

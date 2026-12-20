@@ -8,7 +8,7 @@ use std::cell::Cell;
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{gdk, glib, CompositeTemplate};
+use gtk::{glib, CompositeTemplate};
 
 use crate::model::OutlineItem;
 
@@ -90,7 +90,7 @@ impl LexOutlineRow {
                 let button = gesture.current_button();
                 let ctrl = gesture
                     .current_event_state()
-                    .contains(gdk::ModifierType::CONTROL_MASK);
+                    .contains(crate::platform::shortcuts::primary_modifier());
                 // Mittelklick: neuer Tab; Strg+Klick: zweite Ansicht.
                 let action = if button == 2 {
                     "win.open-in-new-tab"

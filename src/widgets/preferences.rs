@@ -88,6 +88,19 @@ impl LexPreferences {
     fn bind_settings(&self) {
         let imp = self.imp();
         let settings = settings::settings();
+        if let Some(text) = imp.font_size_row.subtitle() {
+            imp.font_size_row.set_subtitle(
+                &text
+                    .replace(
+                        "{zoom_in}",
+                        &crate::platform::shortcuts::label("win.zoom-in"),
+                    )
+                    .replace(
+                        "{zoom_out}",
+                        &crate::platform::shortcuts::label("win.zoom-out"),
+                    ),
+            );
+        }
         settings
             .bind("font-size", &*imp.font_size_row, "value")
             .build();

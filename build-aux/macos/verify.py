@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Prüft das tatsächlich ausgelieferte Archiv ohne Cargo- oder Homebrew-Umgebung."""
+from http.server import HTTPServer, BaseHTTPRequestHandler
 import os
+import ssl
+import threading
 from pathlib import Path
 import subprocess
 import tempfile
@@ -32,8 +35,28 @@ def verify(contents):
             raise RuntimeError(f"Ressource fehlt: {path}")
     home = app.parent
     env = dict(PATH="/usr/bin:/bin", HOME=str(home), GESETZE_STARTUP_TEST="1",
-               XDG_DATA_HOME=str(home / "data"), GSETTINGS_BACKEND="memory",
-               DYLD_PRINT_LIBRARIES="1")
+               XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"),
+               XDG_CACHE_HOME=str(home / "cache"), DYLD_PRINT_LIBRARIES="1")
+    launch(main, home, dict(env, GESETZE_BUNDLE_TEST="write"))
+    # Lokaler Server mit absichtlich nicht vertrauenswürdigem Zertifikat.
+    key, cert = home / "key.pem", home / "cert.pem"
+    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        "-subj", "/CN=localhost", "-keyout", key, "-out", cert)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            launch(main, home, dict(env, GESETZE_BUNDLE_TEST="read",
+                                    GESETZE_TLS_TEST_PORT=str(server.server_port)))
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def launch(main, home, env):
     result = subprocess.run([main], env=env, cwd=home, text=True, capture_output=True, timeout=90)
     print(result.stdout)
     for line in result.stderr.splitlines():
@@ -42,6 +65,8 @@ def verify(contents):
         if not line.startswith("dyld"):
             print(line)
     result.check_returncode()
+    if env["GESETZE_BUNDLE_TEST"] == "read" and "GESETZE_BUNDLE_OK" not in result.stdout:
+        raise RuntimeError("Neustart- oder TLS-Test fehlt")
     if "database is locked" in result.stderr:
         raise RuntimeError("Datenbank beim Erststart gesperrt")
     expected = "GESETZE_READY org.gnomelex.Gesetze.Devel "

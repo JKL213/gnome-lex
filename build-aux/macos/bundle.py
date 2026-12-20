@@ -99,6 +99,7 @@ def icon(resources, work):
 
 
 def resources(dest, prefix):
+    shutil.copy(prefix / "opt/ca-certificates/share/ca-certificates/cacert.pem", dest)
     share = dest / "share"
     schemas = share / "glib-2.0/schemas"
     schemas.mkdir(parents=True)
@@ -127,7 +128,7 @@ def licenses(dest, sources):
     dest.mkdir()
     for name in ("COPYING", "COPYING.LESSER"):
         shutil.copy(ROOT / name, dest)
-    formulae = {"adwaita-icon-theme", "hicolor-icon-theme"}
+    formulae = {"adwaita-icon-theme", "hicolor-icon-theme", "ca-certificates"}
     for src in sources:
         if "Cellar" in src.parts:
             formulae.add(src.parts[src.parts.index("Cellar") + 1])

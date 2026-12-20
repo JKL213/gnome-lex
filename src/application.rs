@@ -33,21 +33,26 @@ mod imp {
     impl ApplicationImpl for LexApplication {
         fn activate(&self) {
             let app = self.obj();
-            if let Some(window) = app.active_window() {
+            if let Some(window) = app
+                .active_window()
+                .or_else(|| app.windows().into_iter().find(|win| win.is::<LexWindow>()))
+            {
                 window.present();
                 return;
             }
             let window = LexWindow::new(&*app);
+            // Das Dock reaktiviert die laufende Anwendung über GApplication.
+            window.set_hide_on_close(cfg!(target_os = "macos"));
             // Der CI-Starttest wartet auf die erste Aktualisierung des Fensters.
             if crate::config::is_development()
                 && std::env::var("GESETZE_STARTUP_TEST").as_deref() == Ok("1")
             {
                 window.add_tick_callback(|window, _| {
                     if window.is_mapped() {
-                        assert!(gio::TlsBackend::default().supports_tls(), "TLS fehlt");
-                        println!("GESETZE_READY {APP_ID} {VERSION}");
-                        let app = window.application().expect("Hauptfenster ohne Anwendung");
-                        glib::idle_add_local_once(move || app.quit());
+                        let window = window.clone();
+                        glib::idle_add_local_once(move || {
+                            glib::spawn_future_local(crate::startup_test::run(window));
+                        });
                         glib::ControlFlow::Break
                     } else {
                         glib::ControlFlow::Continue
@@ -158,37 +163,10 @@ impl LexApplication {
     }
 
     fn setup_accels(&self) {
-        self.set_accels_for_action("app.quit", &["<Control>q"]);
-        self.set_accels_for_action("app.preferences", &["<Control>comma"]);
-        self.set_accels_for_action("app.shortcuts", &["<Control>question"]);
-        self.set_accels_for_action("win.mode::laws", &["<Alt>1"]);
-        self.set_accels_for_action("win.mode::cards", &["<Alt>2"]);
-        self.set_accels_for_action("win.toggle-notes", &["<Control><Shift>n"]);
-        self.set_accels_for_action("win.new-tab", &["<Control>t"]);
-        self.set_accels_for_action("win.close-tab", &["<Control>w"]);
-        self.set_accels_for_action("win.next-tab", &["<Control>Page_Down", "<Control>Tab"]);
-        self.set_accels_for_action(
-            "win.prev-tab",
-            &[
-                "<Control>Page_Up",
-                "<Control><Shift>Tab",
-                "<Control>ISO_Left_Tab",
-            ],
-        );
-        self.set_accels_for_action("win.tab-overview", &["<Control><Shift>o"]);
-        self.set_accels_for_action("win.split", &["<Control><Shift>d"]);
-        self.set_accels_for_action("win.switch-pane", &["F6"]);
-        self.set_accels_for_action("win.toggle-favorite", &["<Control>d"]);
-        // „/“ wird zusätzlich im Fenster abgefangen (nur außerhalb von Eingabefeldern).
-        self.set_accels_for_action("win.quick-search", &["<Super>k", "<Control>k"]);
-        self.set_accels_for_action("win.prev-norm", &["<Alt>Page_Up"]);
-        self.set_accels_for_action("win.next-norm", &["<Alt>Page_Down"]);
-        self.set_accels_for_action(
-            "win.zoom-in",
-            &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
-        );
-        self.set_accels_for_action("win.zoom-out", &["<Control>minus", "<Control>KP_Subtract"]);
-        self.set_accels_for_action("win.zoom-reset", &["<Control>0", "<Control>KP_0"]);
+        for &(name, _) in crate::platform::shortcuts::ACTIONS {
+            let keys = crate::platform::shortcuts::accelerators(name);
+            self.set_accels_for_action(name, &keys.iter().map(String::as_str).collect::<Vec<_>>());
+        }
     }
 
     fn load_css(&self) {
@@ -210,31 +188,31 @@ impl LexApplication {
             (
                 &gettext("Navigation"),
                 &[
+                    (&gettext("Springen (Sprungleiste)"), "win.quick-search"),
+                    (&gettext("Vorherige Norm"), "win.prev-norm"),
+                    (&gettext("Nächste Norm"), "win.next-norm"),
                     (
-                        &gettext("Springen (Sprungleiste)"),
-                        "<Super>k <Control>k slash",
+                        &gettext("Favorit setzen oder entfernen"),
+                        "win.toggle-favorite",
                     ),
-                    (&gettext("Vorherige Norm"), "<Alt>Page_Up"),
-                    (&gettext("Nächste Norm"), "<Alt>Page_Down"),
-                    (&gettext("Favorit setzen oder entfernen"), "<Control>d"),
                     (
                         &gettext("Notiz / Schema ein- oder ausblenden"),
-                        "<Control><Shift>n",
+                        "win.toggle-notes",
                     ),
                 ],
             ),
             (
                 &gettext("Ansicht"),
                 &[
-                    (&gettext("Geteilte Ansicht"), "<Control><Shift>d"),
-                    (&gettext("Zwischen den Ansichten wechseln"), "F6"),
-                    (&gettext("Neuer Tab"), "<Control>t"),
-                    (&gettext("Tab schließen"), "<Control>w"),
+                    (&gettext("Geteilte Ansicht"), "win.split"),
                     (
-                        &gettext("Nächster / vorheriger Tab"),
-                        "<Control>Page_Down <Control>Page_Up",
+                        &gettext("Zwischen den Ansichten wechseln"),
+                        "win.switch-pane",
                     ),
-                    (&gettext("Tab-Übersicht"), "<Control><Shift>o"),
+                    (&gettext("Neuer Tab"), "win.new-tab"),
+                    (&gettext("Tab schließen"), "win.close-tab"),
+                    (&gettext("Nächster / vorheriger Tab"), "win.next-tab"),
+                    (&gettext("Tab-Übersicht"), "win.tab-overview"),
                 ],
             ),
             (
@@ -252,26 +230,29 @@ impl LexApplication {
             (
                 &gettext("Schrift"),
                 &[
-                    (&gettext("Vergrößern"), "<Control>plus"),
-                    (&gettext("Verkleinern"), "<Control>minus"),
-                    (&gettext("Zurücksetzen"), "<Control>0"),
+                    (&gettext("Vergrößern"), "win.zoom-in"),
+                    (&gettext("Verkleinern"), "win.zoom-out"),
+                    (&gettext("Zurücksetzen"), "win.zoom-reset"),
                 ],
             ),
             (
                 &gettext("Allgemein"),
                 &[
-                    (&gettext("Modus Gesetze"), "<Alt>1"),
-                    (&gettext("Modus Karteikarten"), "<Alt>2"),
-                    (&gettext("Einstellungen"), "<Control>comma"),
-                    (&gettext("Tastenkürzel"), "<Control>question"),
-                    (&gettext("Beenden"), "<Control>q"),
+                    (&gettext("Modus Gesetze"), "win.mode::laws"),
+                    (&gettext("Modus Karteikarten"), "win.mode::cards"),
+                    (&gettext("Einstellungen"), "app.preferences"),
+                    (&gettext("Tastenkürzel"), "app.shortcuts"),
+                    (&gettext("Beenden"), "app.quit"),
                 ],
             ),
         ];
         for (title, items) in sections {
             let section = adw::ShortcutsSection::new(Some(title));
             for (name, accel) in items {
-                section.add(adw::ShortcutsItem::new(name, accel));
+                section.add(adw::ShortcutsItem::new(
+                    name,
+                    &crate::platform::shortcuts::overview(accel),
+                ));
             }
             dialog.add(section);
         }
