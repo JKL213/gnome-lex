@@ -3,243 +3,130 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gesetze – Bundesgesetze lesen und annotieren</title>
-<meta name="description" content="Native GNOME-App zum Lesen und Annotieren deutscher Bundesgesetze. Open Source, offline, GTK 4 und libadwaita.">
-<link rel="icon" href="img/logo.svg" type="image/svg+xml">
-<style>
-  /* Farben aus dem Gesetze-Design-System (libadwaita-Standardwerte).
-     Keine externen Schriften: Inter bzw. Adwaita Sans, wenn installiert. */
-  :root {
-    --bg: #fafafb; --view: #ffffff; --fg: rgba(0, 0, 6, 0.8); --dim: rgba(0, 0, 6, 0.6);
-    --border: rgba(0, 0, 6, 0.12); --accent: #0461be; --accent-bg: #3584e4;
-    --code-bg: #1d1d20; --code-fg: #ffffff;
-    --shadow: 0 0 0 1px rgba(0, 0, 6, 0.06), 0 4px 16px 2px rgba(0, 0, 6, 0.1), 0 16px 48px 4px rgba(0, 0, 6, 0.08);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #222226; --view: #1d1d20; --fg: #ffffff; --dim: rgba(255, 255, 255, 0.6);
-      --border: rgba(255, 255, 255, 0.12); --accent: #81d0ff; --code-bg: #2e2e32;
-      --shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 32px 4px rgba(0, 0, 0, 0.4);
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 16px/1.5 "Inter", "Inter Variable", "Adwaita Sans", "Cantarell", system-ui, sans-serif;
-  }
-  a { color: var(--accent); }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: var(--fg); text-decoration: none; }
-  .brand img { width: 32px; height: 32px; }
-  .btn {
-    display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 9999px;
-    background: rgba(128, 128, 128, 0.14); color: var(--fg); font-weight: 700; text-decoration: none;
-  }
-  .btn.primary { background: var(--accent-bg); color: #ffffff; }
-  .hero { text-align: center; padding: 48px 0 40px; }
-  .hero img.icon { width: 112px; height: 112px; }
-  h1 { margin: 12px 0 8px; font-size: clamp(40px, 7vw, 60px); line-height: 1.05; font-weight: 800; letter-spacing: -1px; }
-  .lead { margin: 0 0 24px; font-size: 19px; color: var(--dim); }
-  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .shot { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: var(--shadow); }
-  .hero .shot { margin-top: 48px; }
-  section { padding: 56px 0; }
-  h2 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; font-weight: 800; text-align: center; }
-  .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; align-items: start; }
-  .grid h3 { margin: 16px 0 0; font-size: 17px; font-weight: 700; text-align: center; }
-  .grid .phone { max-width: 320px; margin: 0 auto; }
-  /* Über das Projekt */
-  .about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
-  .about h3 { margin: 14px 0 6px; font-size: 17px; font-weight: 700; }
-  .about p { margin: 0; color: var(--dim); font-size: 15px; }
-  .about .ic {
-    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-    background: rgba(53, 132, 228, 0.14); color: var(--accent);
-  }
-  .about .ic svg { width: 22px; height: 22px; }
-  .more { margin: 28px 0 0; text-align: center; font-size: 15px; }
-  /* Installation: Voraussetzungen als Chips, Schritte als Zeitleiste */
-  .install { max-width: 780px; margin: 0 auto; }
-  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 36px; padding: 0; list-style: none; }
-  .chips li {
-    display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px;
-    background: var(--view); box-shadow: 0 0 0 1px var(--border); font-size: 14px; font-weight: 500;
-  }
-  .chips svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
-  .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  .step { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 18px; padding-bottom: 28px; }
-  .step:last-child { padding-bottom: 0; }
-  .step::before {
-    counter-increment: step; content: counter(step);
-    width: 40px; height: 40px; border-radius: 9999px; display: grid; place-items: center;
-    background: var(--accent-bg); color: #ffffff; font-weight: 800; position: relative; z-index: 1;
-  }
-  .step:not(:last-child)::after {
-    content: ""; position: absolute; left: 19px; top: 44px; bottom: 4px; width: 2px; background: var(--border);
-  }
-  .step h3 { margin: 8px 0 12px; font-size: 17px; font-weight: 700; }
-  .term { grid-column: 2; border-radius: 12px; overflow: hidden; background: var(--code-bg); box-shadow: var(--shadow); }
-  .term-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 14px;
-    background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6); font-size: 12px; font-weight: 700;
-  }
-  .copy {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px;
-    background: rgba(255, 255, 255, 0.1); color: #ffffff; font: inherit; font-weight: 700; cursor: pointer;
-  }
-  .copy:hover { background: rgba(255, 255, 255, 0.18); }
-  .copy.done { background: #26a269; }
-  .copy svg { width: 14px; height: 14px; }
-  pre {
-    margin: 0; padding: 14px 18px 16px; white-space: pre-wrap; overflow-wrap: anywhere;
-    color: var(--code-fg); font: 14px/1.75 "Adwaita Mono", "Source Code Pro", ui-monospace, monospace;
-  }
-  pre .l { display: block; padding-left: 18px; text-indent: -18px; }
-  pre .p { color: #81d0ff; user-select: none; }
-  .done-line { margin: 32px 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--dim); font-size: 15px; }
-  .done-line img { width: 28px; height: 28px; }
-  footer { padding: 28px 0 40px; border-top: 1px solid var(--border); font-size: 14px; color: var(--dim);
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-  @media (max-width: 720px) {
-    .grid, .about { grid-template-columns: 1fr; }
-    .hero { padding-top: 24px; }
-  }
-</style>
+<title>Gesetze – Gesetzestexte und Karteikarten für Linux</title>
+<meta name="description" content="Bundes- und Landesgesetze offline lesen, Normen vergleichen, Notizen anlegen und mit Anki-Karten lernen. Freie Desktop-App für Linux.">
+<link rel="icon" href="img/logo.svg">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <a class="brand" href="./"><img src="img/logo.svg" alt="">Gesetze</a>
-    <a class="btn" href="https://github.com/JKL213/gnome-lex">GitHub</a>
-  </header>
-
-  <main>
-    <div class="hero">
-      <img class="icon" src="img/logo.svg" alt="">
-      <h1>Gesetze</h1>
-      <p class="lead">Bundesgesetze lesen und annotieren – nativ für GNOME.</p>
-      <div class="actions">
-        <a class="btn primary" href="#installation">Installieren</a>
-        <a class="btn" href="https://github.com/JKL213/gnome-lex">Quellcode</a>
-      </div>
-      <img class="shot" src="img/notizen.png" width="1024" height="713"
-           alt="Gesetze zeigt § 433 BGB mit Gliederung, Verweisen, Schema-Notiz und einer Markierung in § 434.">
+<header>
+  <a class="brand" href="./"><img src="img/logo.svg" width="38" height="38" alt="">Gesetze</a>
+  <nav><a href="#tour">Rundgang</a><a href="#installation">Installation</a></nav>
+  <a href="https://github.com/JKL213/gnome-lex">GitHub ↗</a>
+</header>
+<main>
+  <section class="intro">
+    <h1>Gesetze lesen.<br>Wissen festigen.</h1>
+    <p>Gesetzestexte, Notizen und Anki-Karten.<br>In einer App für Linux. Auch offline.</p>
+    <div class="actions">
+      <a class="primary" href="#installation">Für Linux installieren</a>
+      <a href="#landesfilm" id="play">Video ansehen <span aria-hidden="true">▶</span></a>
     </div>
-
-    <section>
-      <h2>Für die Examensvorbereitung</h2>
-      <div class="about">
-        <div>
-          <div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 4.5h11l5 5v10H4z M15 4.5v5h5 M8 13h8 M8 16.5h5"/></svg></div>
-          <h3>Arbeiten wie im Habersack</h3>
-          <p>Post-it an die Norm? Gern! Unterstreichen? Klappt auch! Zwei Gesetzbücher nebeneinander? Sure!</p>
-        </div>
-        <div>
-          <div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M3.5 9h17 M9 9v10.5"/></svg></div>
-          <h3>Nativ statt Webapp</h3>
-          <p>In GTK 4 + libadwaita umgesetzt – ohne RAM-Fresserei, fünftausend offene Browsertabs und Onlinezwang.</p>
-        </div>
-        <div>
-          <div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.9c0 5.4-7.5 10-7.5 10z"/></svg></div>
-          <h3>Frei</h3>
-          <p>Ohne Cloud und ohne Bezahlfunktionen. Quellcode unter LGPL v3 – Forks und PRs äußerst erwünscht.</p>
-        </div>
-      </div>
-      <p class="more"><a href="https://jankoch.dev/posts/gnome-lex-ankuendigung">Warum gnome-lex? Zur Ankündigung →</a></p>
-    </section>
-
-    <section>
-      <div class="grid">
-        <figure style="margin: 0">
-          <img class="shot" src="img/zpo.png" width="1024" height="713" loading="lazy"
-               alt="§ 253 ZPO mit Gliederung der Zivilprozessordnung und klickbaren Verweisen.">
-          <h3>BGB, ZPO und 31 weitere Gesetze</h3>
-        </figure>
-        <figure class="phone" style="margin: 0 auto">
-          <img class="shot" src="img/schmal.png" width="420" height="720" loading="lazy"
-               alt="§ 14 BGB in schmaler Fensterbreite mit Fußnote.">
-          <h3>Bis Smartphone-Breite</h3>
-        </figure>
-      </div>
-    </section>
-
-    <section id="installation">
-      <h2>Installation</h2>
-      <div class="install">
-        <ul class="chips">
-          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8Z M2 4.8 8 8l6-3.2M8 8v6.5"/></svg>Flatpak + flatpak-builder</li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>GNOME SDK 51</li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m5 4-3.5 4L5 12m6-8 3.5 4L11 12"/></svg>Rust stable</li>
-          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M2 5.5h12M2 10.5h12M6.5 2 5 14M11 2 9.5 14"/></svg>Git</li>
+  </section>
+  <section id="tour" aria-label="Rundgang">
+    <div class="choices" aria-label="App-Ansicht" role="group">
+      <button aria-pressed="true">Lesen</button>
+      <button aria-pressed="false">Vergleichen</button>
+      <button aria-pressed="false">Lernen</button>
+    </div>
+    <figure>
+      <a href="img/kauf.webp"><img src="img/kauf.webp" alt="§ 433 BGB mit Gliederung und Verweisen am Rand"></a>
+      <figcaption>Gib „433 BGB“ in die Sprungleiste ein, um direkt beim Kaufvertrag zu landen.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/vergleich.webp"><img src="img/vergleich.webp" alt="§ 433 und § 929 BGB nebeneinander"></a>
+      <figcaption>Was schuldet der Verkäufer? Wie geht Eigentum über? Lies beide Vorschriften nebeneinander.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/lernen.webp"><img src="img/lernen.webp" alt="Lernkarte zur Rechtsfähigkeit mit fünf Karteifächern"></a>
+      <figcaption>Importiere ein Anki-Paket (.apkg), drehe die Karte um und bewerte deine Antwort.</figcaption>
+    </figure>
+  </section>
+  <section class="states" aria-labelledby="states-title">
+    <h2 id="states-title">16 Landesgesetze aus vier Bundesländern</h2>
+    <div class="carousel">
+      <div class="track">
+        <ul>
+          <li><img src="img/wappen/Coat_of_arms_of_Bavaria.svg" alt="">Bayern</li>
+          <li><img src="img/wappen/DEU_Brandenburg_COA.svg" alt="">Brandenburg</li>
+          <li><img src="img/wappen/Coat_of_arms_of_North_Rhine-Westphalia.svg" alt="">Nordrhein-Westfalen</li>
+          <li><img src="img/wappen/Coat_of_arms_of_Saxony.svg" alt="">Sachsen</li>
         </ul>
-
-        <ol class="steps">
-          <li class="step">
-            <div>
-              <h3>Laufzeit und Rust holen</h3>
-            </div>
-            <div class="term">
-              <div class="term-bar"><span>Terminal</span><button class="copy" type="button">Kopieren</button></div>
-<pre><code><span class="l"><span class="p">$ </span>flatpak install flathub org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08</span></code></pre>
-            </div>
-          </li>
-          <li class="step">
-            <div>
-              <h3>Quellcode klonen</h3>
-            </div>
-            <div class="term">
-              <div class="term-bar"><span>Terminal</span><button class="copy" type="button">Kopieren</button></div>
-<pre><code><span class="l"><span class="p">$ </span>git clone https://github.com/JKL213/gnome-lex</span><span class="l"><span class="p">$ </span>cd gnome-lex</span></code></pre>
-            </div>
-          </li>
-          <li class="step">
-            <div>
-              <h3>Bauen und installieren</h3>
-            </div>
-            <div class="term">
-              <div class="term-bar"><span>Terminal</span><button class="copy" type="button">Kopieren</button></div>
-<pre><code><span class="l"><span class="p">$ </span>flatpak-builder --user --install --force-clean _flatpak build-aux/org.gnomelex.Gesetze.Devel.json</span></code></pre>
-            </div>
-          </li>
-          <li class="step">
-            <div>
-              <h3>Starten</h3>
-            </div>
-            <div class="term">
-              <div class="term-bar"><span>Terminal</span><button class="copy" type="button">Kopieren</button></div>
-<pre><code><span class="l"><span class="p">$ </span>flatpak run org.gnomelex.Gesetze.Devel</span></code></pre>
-            </div>
-          </li>
-        </ol>
-
-        <p class="done-line"><img src="img/logo.svg" alt="">Beim ersten Start BGB oder ZPO herunterladen – fertig.</p>
       </div>
-    </section>
-  </main>
-
-  <footer>
-    <span>Freie Software unter LGPL-3.0-or-later</span>
-    <span>Gesetzestexte: <a href="https://www.gesetze-im-internet.de/">gesetze-im-internet.de</a></span>
-  </footer>
-</div>
+    </div>
+    <button hidden aria-label="Wappenkarussell anhalten">Ⅱ</button>
+    <video id="landesfilm" controls playsinline preload="none" width="1920" height="1080"
+           poster="img/landesgesetze.webp" src="landesgesetze.mp4"
+           aria-label="Weniger schleppen – Landesgesetze am Beispiel der Bayerischen Bauordnung, 30 Sekunden ohne Ton">
+      <a href="landesgesetze.mp4">Film über die Landesgesetze ansehen</a>
+    </video>
+  </section>
+  <section class="details">
+    <h2>Dein Gesetzbuch<br>fürs Studium.</h2>
+    <div>
+      <h3>Bundesrecht und Landesrecht</h3>
+      <p>Lade die Texte einmal herunter und lies sie auch ohne Netz. Wähle aus 34 Bundesgesetzen wie BGB und ZPO oder suche nach einem Bundesland, um etwa dessen Bauordnung zu lesen.</p>
+      <h3>Notizen direkt am Text</h3>
+      <p>Markiere wichtige Passagen farbig, halte eine Frage als Notiz fest oder setze ein Lesezeichen. Deine Anmerkungen bleiben lokal und lassen sich exportieren.</p>
+      <h3>Wiederholen in fünf Fächern</h3>
+      <p>Die Lernkartei zeigt dir die heute fälligen Karten. Deine Bewertung bestimmt, wann du eine Karte wieder siehst.</p>
+    </div>
+  </section>
+  <section id="installation">
+    <h2>Gesetze installieren</h2>
+    <p>Die Entwicklungsversion für Linux (x86_64) erhält signierte Updates über Flatpak. Öffne die Datei mit deiner Softwareverwaltung. Die GNOME-Laufzeit kommt von Flathub.</p>
+    <a class="primary" href="https://jkl213.github.io/gnome-lex/gnome-lex.flatpakref">Flatpak-Datei herunterladen ↓</a>
+    <details>
+      <summary>Im Terminal installieren</summary>
+      <pre><code>flatpak install --user --from https://jkl213.github.io/gnome-lex/gnome-lex.flatpakref</code></pre>
+      <button id="copy" hidden>Befehl kopieren</button>
+    </details>
+    <p><a href="https://github.com/JKL213/gnome-lex/blob/main/docs/FLATPAK.md">Updates und Quellenwechsel ↗</a> · <a href="https://github.com/JKL213/gnome-lex#readme">Selbst bauen ↗</a></p>
+  </section>
+</main>
+<footer><span>Gesetze · LGPL-3.0-or-later</span><a href="https://jankoch.dev/posts/gnome-lex-ankuendigung">Über das Projekt ↗</a><a href="https://www.gesetze-im-internet.de/">Bundesrecht im Original ↗</a></footer>
 <script>
-  // Kopiert die Befehle eines Terminal-Blocks ohne die „$“-Prompts.
-  document.querySelectorAll(".copy").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const code = button.closest(".term").querySelector("code").cloneNode(true);
-      code.querySelectorAll(".p").forEach((p) => p.remove());
-      const text = [...code.querySelectorAll(".l")].map((l) => l.textContent).join("\n");
-      try {
-        await navigator.clipboard.writeText(text);
-        button.textContent = "Kopiert";
-        button.classList.add("done");
-        setTimeout(() => { button.textContent = "Kopieren"; button.classList.remove("done"); }, 1600);
-      } catch (e) {
-        button.textContent = "Nicht möglich";
-      }
-    });
+const track = document.querySelector('.track');
+const toggle = document.querySelector('.states button');
+const duplicate = track.firstElementChild.cloneNode(true);
+duplicate.setAttribute('aria-hidden', 'true');
+track.append(duplicate);
+track.classList.add('moving');
+toggle.hidden = false;
+toggle.onclick = () => {
+  const paused = track.classList.toggle('paused');
+  toggle.textContent = paused ? '▶' : 'Ⅱ';
+  toggle.setAttribute('aria-label', paused ? 'Wappenkarussell fortsetzen' : 'Wappenkarussell anhalten');
+};
+
+const landesfilm = document.querySelector('#landesfilm');
+document.querySelector('#play').onclick = () => landesfilm.play();
+landesfilm.onplay = () => track.classList.add('watching');
+landesfilm.onpause = () => track.classList.remove('watching');
+
+const choices = document.querySelector('.choices');
+const buttons = choices.querySelectorAll('button');
+const figures = document.querySelectorAll('figure');
+function show(index) {
+  figures.forEach((figure, i) => {
+    figure.hidden = index !== i;
+    buttons[i].setAttribute('aria-pressed', index === i);
   });
+}
+buttons.forEach((button, i) => button.onclick = () => show(i));
+show(0);
+choices.style.display = 'flex';
+
+const copy = document.querySelector('#copy');
+copy.hidden = !navigator.clipboard;
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(document.querySelector('code').textContent);
+    copy.textContent = 'Kopiert';
+  } catch {
+    copy.textContent = 'Bitte den Befehl manuell kopieren';
+  }
+};
 </script>
 </body>
 </html>

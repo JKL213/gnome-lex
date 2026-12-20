@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Der Abstand · Gesetze</title>
+<style>
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+main {
+  --ink:#102f47; --paper:#f8f3e5; --red:#ff5936; --lime:#d8ff75;
+  width:1920px; height:1080px; position:relative; overflow:hidden; background:var(--ink); color:var(--paper);
+  font:500 38px/1.26 'Liberation Sans',sans-serif;
+}
+section { position:absolute; inset:0; overflow:hidden }
+.grid {
+  background-color:var(--ink);
+  background-image:linear-gradient(#8fd4ff14 1px,transparent 1px),linear-gradient(90deg,#8fd4ff14 1px,transparent 1px);
+  background-size:48px 48px;
+}
+.tag,footer,small,.ref { font: bold 29px/1.2 'Liberation Mono',monospace; letter-spacing:2px }
+.tag { position:absolute; left:108px; top:90px; border-top:3px solid; padding-top:18px }
+h1,h2 { font:normal 118px/.99 'Liberation Serif',serif; letter-spacing:-5px }
+em { color:var(--lime) }
+#plan h1 { position:absolute; top:285px; left:104px }
+#drawing { position:absolute; right:40px; top:105px; width:1030px }
+footer { position:absolute; bottom:74px; left:108px; right:108px; border-top:2px solid; padding-top:21px; display:flex; justify-content:space-between }
+#notes { background:var(--paper); color:var(--ink) }
+#notes h2 { position:absolute; top:238px; left:108px; font-size:99px }
+#notes p { position:absolute; left:108px; bottom:182px; font-size:42px }
+#notes b { color:#b6381c }
+#sheet { position:absolute; left:850px; top:120px; width:1080px; height:830px; overflow:hidden; box-shadow:0 25px 65px #182f4926; border:3px solid var(--ink); border-radius:17px }
+#sheet img { position:absolute; width:2200px; left:0; top:0 }
+#marker { position:absolute; top:660px; left:181px; width:775px; height:68px; background:#ffdf49; mix-blend-mode:multiply; transform-origin:left; clip-path:polygon(1% 6%,100% 0,98% 90%,0 100%) }
+#found { position:absolute; left:105px; top:245px; font-size:120px; line-height:1; font-family:'Liberation Serif',serif; letter-spacing:-4px }
+#found small { display:block; font-size:35px; margin-top:42px }
+#found svg { display:block; margin-top:16px }
+#catalog { background:var(--red); color:var(--ink) }
+#catalog h2 { position:absolute; top:245px; left:104px; font-size:112px }
+#catalog .list { position:absolute; left:870px; right:100px; top:163px }
+.row { display:flex; justify-content:space-between; align-items:center; border-top:3px solid; height:164px; font-size:51px; letter-spacing:-2px }
+.row b { background:var(--ink); color:var(--paper); padding:14px 20px; font: bold 35px 'Liberation Mono',monospace }
+#finish { display:grid; align-content:center; justify-items:center; text-align:center }
+#finish h2 { font-size:142px; margin:34px 0 }
+#finish p { font:36px 'Liberation Mono',monospace; color:var(--lime) }
+#finish img { width:150px }
+
+main.reel { width:1080px; height:1920px }
+.reel .tag { top:235px; left:90px }
+.reel footer { left:90px; right:135px; bottom:394px; font-size:25px }
+.reel #plan h1 { top:375px; left:85px; font-size:113px }
+.reel #drawing { top:677px; left:30px; width:945px }
+.reel #notes h2 { left:90px; top:365px; font-size:88px }
+.reel #notes p { left:545px; top:515px; font-size:43px; bottom:auto }
+.reel #sheet { left:66px; top:735px; transform-origin:top left; scale:.86 }
+.reel #found { top:392px; left:92px; font-size:113px }
+.reel #found small { margin-top:20px }
+.reel #catalog h2 { top:343px; left:87px; font-size:87px }
+.reel #catalog .list { top:750px; left:90px; right:135px }
+.reel .row { font-size:48px; height:147px }
+.reel #finish { padding:0 50px 135px 0 }
+.reel #finish h2 { width:900px; font-size:143px; margin:55px 0 }
+.reel #finish em { display:block }
+</style>
+<main data-composition-id="abstand" data-start="0" data-duration="23" data-width="1920" data-height="1080">
+<section id="plan" class="grid">
+  <div class="tag">FALL 01 / BAURECHT</div>
+  <h1>Wie nah darf<br>das Haus an<br><em>die Grenze?</em></h1>
+  <svg id="drawing" viewBox="0 0 1040 830" fill="none" stroke="#fff9e8" stroke-linejoin="round" stroke-width="4">
+    <defs>
+      <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0V12" stroke="#81bbd0" stroke-width="3"/></pattern>
+      <pattern id="tiles" width="34" height="14" patternUnits="userSpaceOnUse" patternTransform="skewY(-20)"><path d="M0 0H34V14" stroke="#95c6d9" stroke-width="2"/></pattern>
+    </defs>
+    <g id="lot">
+      <path d="M35 568L575 370 1010 533 467 736Z" fill="#204961"/>
+      <path d="M35 568v18l432 168v-18M467 754l543-204v-17"/>
+      <path d="M92 590L630 392M207 635L748 437M323 678L863 479M151 526L582 693M290 474L723 640M429 424L862 590" stroke="#78b0c1" opacity=".5" stroke-width="2"/>
+    </g>
+    <g id="house">
+      <path d="M162 540V355L300 240 441 461V648Z" fill="#163950"/>
+      <path d="M441 461L730 355V540L441 648Z" fill="url(#hatch)"/>
+      <path d="M298 240L588 132 750 355 451 467Z" fill="#143248"/>
+      <path d="M298 240L588 132 750 355 451 467Z" fill="url(#tiles)"/>
+      <path d="M139 364L298 231 454 470M298 231L588 123 754 351" stroke-width="8"/>
+      <path d="M202 555V423L269 448V581M320 535V456L395 484V564ZM357 470V550M298 332V390M275 352L321 370"/>
+      <path d="M490 476L559 450V522L490 548ZM606 434L678 407V480L606 506Z" fill="#133249"/>
+      <path d="M524 464V535M642 421V492M212 550L104 593 160 615 269 581"/>
+    </g>
+    <g id="boundary" stroke="#ff7855" stroke-width="7">
+      <path d="M402 798L1030 561" stroke-dasharray="23 12"/>
+      <path d="M498 763V640M910 606V483"/>
+    </g>
+    <g id="distance" stroke="#d8ff75" stroke-width="6">
+      <path d="M745 538L917 602M750 516L739 560M923 580L909 624M771 535L745 538 764 558M900 584L917 602 894 606"/>
+      <text x="814" y="540" fill="#d8ff75" stroke="none" font-family="monospace" font-size="80">?</text>
+    </g>
+  </svg>
+  <footer><span>BAYERN</span><span>SKIZZE / OHNE MASSSTAB</span></footer>
+</section>
+<section id="notes">
+  <div class="tag">BAYERISCHE BAUORDNUNG</div>
+  <div id="prompt"><h2>Wie hieß<br>das noch<br>gleich?</h2><p>Ach ja.<br><b>Abstandsflächen.</b></p></div>
+  <div id="sheet"><img src="jump.png" alt=""><img id="open" src="article.png" alt=""><div id="marker"></div></div>
+  <div id="found">Art. 6 BayBO
+    <svg width="610" height="40"><path d="M4 28 Q169 1 591 13 Q230 12 50 32" stroke="#f3542a" stroke-width="9" fill="none" stroke-linecap="round"/></svg>
+    <small>ABSTANDSFLÄCHEN,<br>ABSTÄNDE</small>
+  </div>
+</section>
+<section id="catalog">
+  <div class="tag">LANDESRECHT / BAUORDNUNGEN</div>
+  <h2>Und wenn<br>das Haus<br>in Sachsen<br>steht?</h2>
+  <div class="list">
+    <div class="row">Bayern<b>BayBO</b></div>
+    <div class="row">Brandenburg<b>BbgBO</b></div>
+    <div class="row">Nordrhein-Westfalen<b>BauO NRW</b></div>
+    <div class="row">Sachsen<b>SächsBO</b></div>
+  </div>
+  <footer><span>VIER BAUORDNUNGEN</span><span>IN EINER APP</span></footer>
+</section>
+<section id="finish" class="grid">
+  <img src="logo.svg" alt="">
+  <h2>Gesetze <em>für Linux</em></h2>
+  <p>jkl213.github.io/gnome-lex</p>
+  <footer><span>16 LANDESGESETZE</span><span>AUCH OFFLINE</span></footer>
+</section>
+</main>
+<script src="gsap.min.js"></script>
+<script>
+const tl = gsap.timeline({paused:true, defaults:{ease:'power3.out'}})
+window.__timelines = {abstand:tl}
+gsap.set('#notes,#catalog,#finish,#open,#found',{opacity:0})
+tl.from('#lot',{y:70,opacity:0,duration:.65},0)
+  .from('#house',{y:-130,opacity:0,duration:.75},.3)
+  .from('#plan h1',{x:-55,opacity:0,duration:.65},.3)
+  .from('#boundary',{opacity:0,y:-30,duration:.45},1.22)
+  .from('#distance',{opacity:0,duration:.35},1.82)
+  .from('#plan em',{opacity:0,duration:.45},1.82)
+  .set('#notes',{opacity:1},4.18)
+  .from('#notes',{x:1920,duration:.62,ease:'power3.inOut'},4.18)
+  .from('#sheet',{x:320,duration:.9},4.5)
+  .from('#prompt p',{opacity:0,y:30,duration:.5},6.25)
+  .from('#marker',{scaleX:0,duration:.45},6.95)
+  .to('#prompt',{opacity:0,y:-50,duration:.36},8.63)
+  .set('#marker',{opacity:0},8.92)
+  .set('#open',{opacity:1},8.92)
+  .to('#sheet img',{x:-1100,duration:.8,ease:'power3.inOut'},9.04)
+  .to('#found',{opacity:1,duration:.55},9.55)
+  .from('#found path',{strokeDasharray:1200,strokeDashoffset:1200,duration:.55},10)
+  .set('#catalog',{opacity:1},13.2)
+  .from('#catalog',{yPercent:100,duration:.62,ease:'power3.inOut'},13.2)
+  .from('.row',{x:950,stagger:.3,duration:.68},14.35)
+  .to('.row:last-child b',{backgroundColor:'#d8ff75',color:'#102f47',duration:.3},16.42)
+  .set('#finish',{opacity:1},19.03)
+  .from('#finish',{clipPath:'inset(0 100% 0 0)',duration:.65,ease:'power3.inOut'},19.03)
+  .from('#finish img,#finish h2,#finish p',{opacity:0,y:30,stagger:.11,duration:.55},19.45)
+</script>
+</html>

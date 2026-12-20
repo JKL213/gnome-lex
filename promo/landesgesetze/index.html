@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Gesetze · Landesrecht</title>
+<style>
+body { margin:0; color:#1d1d1f; font:600 44px/1.07 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif; letter-spacing:-.04em }
+main,section { position:absolute; inset:0; overflow:hidden; background:radial-gradient(ellipse at 50% 30%,white 30%,#f0f2f6); text-align:center }
+section { display:flex; flex-direction:column; justify-content:center; align-items:center }
+h1,h2,p,figure { margin:0 }
+h1,h2 { font-size:146px; letter-spacing:-.06em }
+#intro { background:white }
+#intro h1,#books { position:absolute; left:125px; width:750px; text-align:left; font-size:136px; line-height:1.02 }
+#books { font-size:124px }
+#books span { color:#0066cc }
+#volumes { position:absolute; right:90px; width:935px; display:flex; align-items:flex-end; gap:30px }
+#volumes img { width:450px; height:auto; filter:drop-shadow(0 26px 19px #17191d14) }
+#volumes img:first-child { clip-path:inset(2px) }
+#punch h2 { display:flex; align-items:center; gap:38px; font-size:122px }
+#flap {
+  position:relative; width:850px; height:200px; perspective:1100px;
+  color:white; letter-spacing:-.05em; border-radius:28px;
+  box-shadow:0 18px 38px #00326b22,0 6px 0 #003c85;
+}
+#flap::after {
+  content:""; position:absolute; inset:99px 0 auto; height:3px;
+  z-index:20; background:#00285788; box-shadow:0 1px 0 #ffffff44;
+}
+.half {
+  position:absolute; inset:0 0 auto; height:50%; overflow:hidden;
+  transform-origin:bottom; backface-visibility:hidden;
+  border-radius:28px 28px 0 0; background:linear-gradient(#1679dd,#0061c6);
+}
+.half::before { content:attr(data-word); display:block; line-height:200px }
+.lower {
+  top:50%; transform-origin:top; border-radius:0 0 28px 28px;
+  background:linear-gradient(#006bd5,#005ab9);
+}
+.lower::before { transform:translateY(-50%) }
+#states h2 { font-size:112px; margin-bottom:110px }
+#number { display:inline-block; min-width:1.2em; text-align:right; font-variant-numeric:tabular-nums; color:#0066cc }
+#row { display:flex; width:1760px; justify-content:center }
+figure { width:440px; font-size:39px; letter-spacing:-.035em }
+figure img { display:block; margin:0 auto 65px; width:365px; height:275px; object-fit:contain; filter:drop-shadow(0 20px 14px #0002) }
+#camera { position:relative; width:1360px; height:1000px; transform-origin:50% 50% }
+video,#reader img { display:block; border-radius:30px; box-shadow:0 40px 90px #15233f30,0 0 0 2px #0001 }
+#pointer { position:absolute; top:0; left:0; filter:drop-shadow(0 3px 4px #0005); transform-origin:4px 4px }
+#pulse { position:absolute; width:100px; height:100px; left:1010px; top:594px; border:5px solid white; border-radius:50% }
+#reader { flex-direction:row; gap:64px }
+#reader h2 { text-align:left; font-size:86px; line-height:1.05 }
+#reader img { width:1280px }
+#end h2 { font-size:104px }
+#end { background:#101012; color:white }
+#end img { width:178px; margin-bottom:32px }
+#end p { margin-top:32px; color:#bfc2c9; font-weight:400; letter-spacing:-.025em }
+
+.reel #intro h1,.reel #books { left:70px; top:335px; width:890px; text-align:center; font-size:126px }
+.reel #books { top:260px; font-size:114px }
+.reel #volumes { top:755px; left:115px; width:800px; gap:20px }
+.reel #volumes img { width:390px }
+.reel section { padding:0 50px 110px 0 }
+.reel #states h2 { width:880px; font-size:92px; margin-bottom:105px }
+.reel #row { display:grid; grid-template-columns:repeat(2,440px); row-gap:86px; width:auto }
+.reel figure img { width:315px; height:230px; margin-bottom:36px }
+.reel #demo { padding:0 }
+.reel #demo::before { content:"Wo studierst du?"; position:absolute; top:292px; font-size:88px; letter-spacing:-5px }
+.reel #reader { flex-direction:column; gap:80px }
+.reel #reader h2 { text-align:center; font-size:103px }
+.reel #reader img { width:935px }
+.reel #punch h2 { flex-direction:column; gap:55px; font-size:111px }
+.reel #flap { width:828px }
+.reel #end h2 { width:830px; font-size:124px }
+.reel #end p { font-size:45px; line-height:1.45 }
+.reel #end .separator { display:none }
+.reel #end .address { display:block }
+</style>
+<main data-composition-id="land" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+  <section id="intro">
+    <h1>Nur kurz<br>in die Bib?</h1>
+    <h2 id="books">Dann lass<br>die beiden<br><span>zu Hause.</span></h2>
+    <div id="volumes">
+      <img src="rot.png" alt="Verfassungs- und Verwaltungsgesetze">
+      <img src="blau.png" alt="Gesetze des Freistaates Bayern">
+    </div>
+  </section>
+  <section id="states">
+    <h2><span id="number">0</span> Landesgesetze für den Laptop</h2>
+    <div id="row">
+      <figure><img src="Coat_of_arms_of_Bavaria.svg" alt=""><figcaption>Bayern</figcaption></figure>
+      <figure><img src="DEU_Brandenburg_COA.svg" alt=""><figcaption>Brandenburg</figcaption></figure>
+      <figure><img src="Coat_of_arms_of_North_Rhine-Westphalia.svg" alt=""><figcaption>Nordrhein-Westfalen</figcaption></figure>
+      <figure><img src="Coat_of_arms_of_Saxony.svg" alt=""><figcaption>Sachsen</figcaption></figure>
+    </div>
+  </section>
+  <section id="demo">
+    <div id="camera">
+      <video id="search" src="search.mp4" width="1360" height="1000" muted playsinline
+        data-start="9" data-duration="8" data-track-index="1"></video>
+      <div id="pulse"></div>
+      <svg id="pointer" width="49" height="58" viewBox="0 0 49 58">
+        <path d="M4 4L43 32L26 33L35 51L25 55L17 36L4 48Z" fill="#171719" stroke="white" stroke-width="3" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </section>
+  <section id="reader"><h2>Die BayBO<br>liest du auch<br>offline.</h2><img src="reader.png" alt="BayBO, Artikel 1"></section>
+  <section id="punch"><h2>Da staunt dein <span id="flap"></span></h2></section>
+  <section id="end"><img src="logo.svg" alt=""><h2>Weniger schleppen.</h2><p>Gesetze für Linux<span class="separator"> · </span><span class="address">jkl213.github.io/gnome-lex</span></p></section>
+</main>
+<script src="gsap.min.js"></script>
+<script>
+const reel = document.querySelector('main').classList.contains('reel')
+const tl = gsap.timeline({paused:true, defaults:{ease:'power3.out'}})
+window.__timelines = {land:tl}
+gsap.set('#books,#states,#demo,#reader,#punch,#end,#pulse',{opacity:0})
+tl.from('#intro h1',{y:38,opacity:0,duration:.55},.06)
+  .from('#volumes img',{y:70,opacity:0,duration:.6,stagger:.26},.12)
+  .to('#intro h1',{y:-30,opacity:0,duration:.25,ease:'power1.in'},2.12)
+  .to('#books',{opacity:1,duration:.24},2.35)
+  .from('#books',{y:32,duration:.54},2.35)
+  .from('#books span',{opacity:0,duration:.38},3.05)
+  .to('#intro',{opacity:0,duration:.36,ease:'power2.in'},4.99)
+  .to('#states',{opacity:1,duration:.28},5.28)
+  .from('#states h2',{y:45,opacity:0,duration:.5},5.33)
+// Each shield travels from outside the frame and settles on the same baseline.
+document.querySelectorAll('figure').forEach((el,i)=>{
+  const t = 5.44+i*.22
+  tl.from(el.querySelector('img'),{
+    x:(reel ? [-690,690,-690,690] : [-600,-420,420,600])[i],y:(reel ? [-600,-600,660,660] : [-380,890,890,-380])[i],
+    rotation:[-21,-11,11,21][i],scale:.68,duration:1.05,ease:'back.out(1.05)'
+  },t).from(el,{opacity:0,duration:.26},t)
+    .from(el.querySelector("figcaption"),{y:25,opacity:0,duration:.45},t+.58)
+})
+for (let i=1;i<=16;i++) {
+  tl.set('#number',{textContent:String(i)},5.35+.045*i+.003*i*i)
+}
+tl.to('#states',{y:-45,opacity:0,duration:.4,ease:'power2.in'},8.6)
+  .to('#demo',{opacity:1,duration:.38},9)
+  .fromTo('#camera',{scale:reel ? .52 : .68,y:135},{scale:reel ? .70 : .92,y:0,duration:1.5},9)
+  .to('#camera',{scale:reel ? 1.19 : 1.34,x:reel ? 285 : 0,y:reel ? 125 : 268,duration:1.9,ease:'power2.inOut'},10.86)
+  .fromTo('#pointer',{x:1140,y:790},{x:280,y:130,duration:1.55,ease:'power2.inOut'},10.93)
+  .to('#pointer',{opacity:0,duration:.22},12.58)
+  .to('#camera',{scale:reel ? .75:1.13,x:reel ? -16:0,y:reel ? 0:-82,duration:1.22,ease:'power2.inOut'},14.72)
+  .to('#pointer',{opacity:1,duration:.2},14.98)
+  .to('#pointer',{x:1060,y:644,duration:1.18,ease:'power2.inOut'},15.02)
+  .to('#pointer',{scale:.78,duration:.12,yoyo:true,repeat:1},16.35)
+  .fromTo('#pulse',{scale:.25,opacity:1},{scale:1.4,opacity:0,duration:.44},16.38)
+  .to('#demo',{opacity:0,duration:.28,ease:'power2.in'},16.72)
+  .to('#reader',{opacity:1,duration:.36},16.95)
+  .from('#reader img',{x:220,scale:.82,duration:.82},17)
+  .from('#reader h2',{y:35,opacity:0,duration:.6},17.18)
+  .to('#reader img',{scale:1.05,duration:2.6,ease:'sine.inOut'},17.9)
+  .to('#punch',{opacity:1,duration:.32},20.36)
+  .from('#punch h2',{y:30,opacity:0,duration:.45},20.46)
+
+// The old upper leaf folds forward, then the new lower leaf lands.
+const flap = document.querySelector('#flap')
+const words = ['Repetitor.', 'Prof.', 'Tutor.', 'Chef.', 'Kommilitone.']
+const leaves = words.map((word, i) => {
+  const upper = document.createElement('span')
+  upper.className = 'half'
+  upper.dataset.word = word
+  const lower = upper.cloneNode()
+  lower.classList.add('lower')
+  upper.style.zIndex = words.length - i
+  lower.style.zIndex = i + 1
+  flap.append(upper, lower)
+  if (i) gsap.set(lower, {rotationX:90, filter:'brightness(.52)'})
+  return {upper, lower}
+})
+// Timing in frames at 30 fps. Shorten both the flip and the pause after it.
+const flipFrames = [10, 8, 6, 4]
+const pauseFrames = [12, 8, 5, 0]
+let frame = 22 * 30 + 12
+for (let i=1; i<leaves.length; i++) {
+  const start = frame / 30
+  const half = flipFrames[i-1] / 60
+  tl.to(leaves[i-1].upper, {
+    rotationX:-90, filter:'brightness(.52)', duration:half, ease:'power1.in'
+  }, start)
+  .to(leaves[i].lower, {
+    rotationX:0, filter:'brightness(1)', duration:half, ease:'power2.out'
+  }, start+half)
+  frame += flipFrames[i-1] + pauseFrames[i-1]
+}
+tl
+  .to('#end',{opacity:1,duration:.52},26.1)
+  .from('#end img,#end h2,#end p',{opacity:0,y:50,duration:.65,stagger:.13},26.35)
+</script>
+</html>
