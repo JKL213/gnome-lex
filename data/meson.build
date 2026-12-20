@@ -1,4 +1,5 @@
 desktop_conf = configuration_data()
+desktop_conf.set('version', meson.project_version())
 desktop_conf.set('app_id', application_id)
 desktop_file = i18n.merge_file(
   input: configure_file(

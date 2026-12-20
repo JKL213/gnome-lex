@@ -31,6 +31,7 @@ fn main() {
         println!("cargo:rerun-if-env-changed={var}");
     }
 
+    export_version();
     compile_blueprints(&data_dir.join("ui"), &out_dir.join("ui"));
     compile_resources(&data_dir, &out_dir);
     compile_schema(&data_dir, &out_dir);
@@ -128,6 +129,36 @@ fn compile_schema(data_dir: &Path, out_dir: &Path) {
     }
 }
 
+fn export_version() {
+    println!("cargo:rerun-if-changed=VERSION");
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let file = include_str!("VERSION");
+    let version = file
+        .strip_suffix("\r\n")
+        .or_else(|| file.strip_suffix('\n'))
+        .unwrap_or(file);
+    let major = env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap();
+    let minor = env!("CARGO_PKG_VERSION_MINOR").parse::<u64>().unwrap();
+    let patch = env!("CARGO_PKG_VERSION_PATCH").parse::<u64>().unwrap();
+    assert!(
+        major < 10 && minor < 100 && patch < 10000,
+        "Version außerhalb von vX.XX.XXXX-dev"
+    );
+    assert_eq!(
+        env!("CARGO_PKG_VERSION"),
+        format!("{major}.{minor}.{patch}-dev")
+    );
+    assert_eq!(
+        version,
+        format!("v{major}.{minor:02}.{patch:04}-dev"),
+        "VERSION und Cargo.toml müssen übereinstimmen"
+    );
+    if let Some(value) = env::var_os("VERSION") {
+        assert_eq!(value, version, "Abweichende Build-Version");
+    }
+    println!("cargo:rustc-env=VERSION={version}");
+}
+
 /// Meson setzt diese Variablen; ohne Meson gelten Entwicklungs-Standardwerte.
 fn export_config(out_dir: &Path) {
     let set = |name: &str, default: String| {
@@ -135,7 +166,6 @@ fn export_config(out_dir: &Path) {
         println!("cargo:rustc-env={name}={value}");
     };
     set("APP_ID", "org.gnomelex.Gesetze.Devel".into());
-    set("VERSION", env::var("CARGO_PKG_VERSION").unwrap_or_default());
     set("PROFILE", "development".into());
     set("LOCALEDIR", out_dir.join("locale").display().to_string());
     set("PKGDATADIR", out_dir.display().to_string());

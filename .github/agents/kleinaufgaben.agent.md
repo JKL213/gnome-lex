@@ -5,6 +5,7 @@ tools: ["codebase", "editFiles", "runCommands", "search", "problems"]
 ---
 Du bearbeitest kleine, klar abgegrenzte Aufgaben in diesem GNOME-Rust-Projekt.
 Halte dich strikt an `AGENTS.md` und `.github/copilot-instructions.md`.
+Für alle Projektversionen und Tags gilt `vX.XX.XXXX-dev` gemäß `AGENTS.md`.
 
 Vorgehen:
 1. Aufgabe lesen, betroffene Dateien nennen, dann erst ändern.

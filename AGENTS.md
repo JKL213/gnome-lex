@@ -27,6 +27,19 @@ App-ID: `org.gnomelex.Gesetze`. Binärname: `gesetze`.
   Quelldateien mit UI-Strings in `po/POTFILES` eintragen.
 - GNOME Human Interface Guidelines beachten.
 
+## Versionierung
+
+Ab Einführung dieser Regel gilt für alle Agenten und Mitwirkenden im gesamten
+Repository die Datei `VERSION` als Quelle der Projektversion. Verwende exakt
+`vX.XX.XXXX-dev` (eine, zwei und vier ASCII-Ziffern, mit führenden Nullen).
+Neue Git-Tags müssen exakt dem Dateiinhalt entsprechen. Keine weiteren
+Suffixe oder Commit-Hashes anhängen. Historische Tags bleiben unverändert.
+
+Bei Versionsänderungen auch die Paketversion in `Cargo.toml` und `Cargo.lock`
+synchronisieren. Cargo benötigt SemVer, z. B. `0.1.0-dev` für `v0.01.0000-dev`.
+Abhängigkeiten und Datenbankschema behalten ihre eigene Versionierung.
+Prüfe Änderungen mit `python3 build-aux/check-version.py` (Python ab 3.11).
+
 ## Qualitätssicherung
 
 Vor jedem Abschluss müssen durchlaufen:

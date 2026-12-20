@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - run: python3 build-aux/check-version.py
+
       - name: Flatpak und Laufzeiten installieren
         run: |
           sudo apt-get update

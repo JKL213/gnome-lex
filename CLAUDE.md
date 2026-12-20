@@ -2,6 +2,7 @@
 
 Diese Datei fasst den Stand und alle Vereinbarungen aus der bisherigen
 Sitzung zusammen. Lies zusätzlich `AGENTS.md` (verbindliche Regeln).
+Für alle Projektversionen und Tags gilt `vX.XX.XXXX-dev` gemäß `AGENTS.md`.
 Die Zielplattform bleibt **GNOME (GTK 4 + libadwaita)**, auch wenn die
 Entwicklung unter Fedora KDE weitergeht. Keine Qt/KDE-Abhängigkeiten.
 Einrichtung der Entwicklungsumgebung unter KDE: `docs/SETUP-FEDORA-KDE.md`.
