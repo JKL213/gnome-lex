@@ -22,8 +22,9 @@ fn main() {
     println!("cargo:rerun-if-changed=data/ui");
     for var in [
         "APP_ID",
-        "VERSION",
-        "PROFILE",
+        "GESETZE_BASE_VERSION",
+        "GESETZE_PROFILE",
+        "GITHUB_SHA",
         "LOCALEDIR",
         "PKGDATADIR",
         "GSCHEMA_DIR",
@@ -135,8 +136,49 @@ fn export_config(out_dir: &Path) {
         println!("cargo:rustc-env={name}={value}");
     };
     set("APP_ID", "org.gnomelex.Gesetze.Devel".into());
-    set("VERSION", env::var("CARGO_PKG_VERSION").unwrap_or_default());
-    set("PROFILE", "development".into());
+    let base = env::var("CARGO_PKG_VERSION").unwrap();
+    if let Ok(meson) = env::var("GESETZE_BASE_VERSION") {
+        assert_eq!(meson, base, "Bitte Meson neu konfigurieren");
+    }
+    let profile = env::var("GESETZE_PROFILE").unwrap_or_else(|_| "development".into());
+    let version = match profile.as_str() {
+        "development" => match revision() {
+            Some(sha) => format!("{base}-dev+{}", &sha[..7]),
+            None => format!("{base}-dev"),
+        },
+        "default" => base,
+        _ => panic!("Unbekanntes Anwendungsprofil: {profile}"),
+    };
+    println!("cargo:rustc-env=VERSION={version}");
+    println!("cargo:rustc-env=GESETZE_PROFILE={profile}");
     set("LOCALEDIR", out_dir.join("locale").display().to_string());
     set("PKGDATADIR", out_dir.display().to_string());
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn revision() -> Option<String> {
+    // Der Flatpak-Builder kopiert den Quellbaum ohne Git-Metadaten.
+    let sha = env::var("GITHUB_SHA")
+        .ok()
+        .or_else(|| fs::read_to_string("build-aux/revision.txt").ok())
+        .or_else(|| {
+            if let Some(head) = git(&["rev-parse", "--git-path", "HEAD"]) {
+                println!("cargo:rerun-if-changed={head}");
+            }
+            if let Some(branch) = git(&["symbolic-ref", "-q", "HEAD"]) {
+                if let Some(path) = git(&["rev-parse", "--git-path", &branch]) {
+                    println!("cargo:rerun-if-changed={path}");
+                }
+            }
+            git(&["rev-parse", "HEAD"])
+        })?;
+    let sha = sha.trim();
+    (sha.len() >= 7 && sha.bytes().all(|c| c.is_ascii_hexdigit())).then(|| sha.to_owned())
 }

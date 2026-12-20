@@ -7,11 +7,10 @@
 //! ausführbaren Datei geladen.
 
 use std::cell::OnceCell;
-use std::path::PathBuf;
 
 use gtk::gio;
 
-use crate::config::{BASE_SCHEMA_ID, GSCHEMA_DIR};
+use crate::config::BASE_SCHEMA_ID;
 
 thread_local! {
     static SETTINGS: OnceCell<gio::Settings> = const { OnceCell::new() };
@@ -30,7 +29,7 @@ fn create_settings() -> gio::Settings {
             return gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
         }
     }
-    for dir in candidate_schema_dirs() {
+    for dir in crate::platform::schema_dirs() {
         if !dir.join("gschemas.compiled").is_file() {
             continue;
         }
@@ -49,20 +48,6 @@ fn create_settings() -> gio::Settings {
         "GSettings-Schema {BASE_SCHEMA_ID} nicht gefunden. Bitte `glib-compile-schemas` \
          ausführen oder GSETTINGS_SCHEMA_DIR setzen."
     );
-}
-
-fn candidate_schema_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Ok(env_dir) = std::env::var("GSETTINGS_SCHEMA_DIR") {
-        dirs.push(PathBuf::from(env_dir));
-    }
-    dirs.push(PathBuf::from(GSCHEMA_DIR));
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(prefix) = exe.parent().and_then(|p| p.parent()) {
-            dirs.push(prefix.join("share").join("glib-2.0").join("schemas"));
-        }
-    }
-    dirs
 }
 
 /// Sprachcode aus der Einstellung „language“ („de“, „en“, „ru“), `None`

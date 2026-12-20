@@ -10,6 +10,7 @@ mod db;
 mod hints;
 mod importer;
 mod model;
+mod platform;
 mod refs;
 mod settings;
 mod widgets;
@@ -23,6 +24,7 @@ use crate::application::LexApplication;
 use crate::config::{GETTEXT_PACKAGE, RESOURCE_PREFIX};
 
 fn main() -> glib::ExitCode {
+    platform::init();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
     // Gewählte Oberflächensprache (Einstellung „language“) vor der
@@ -39,7 +41,7 @@ fn main() -> glib::ExitCode {
             ensure_messages_locale(lang);
         }
     }
-    bindtextdomain(GETTEXT_PACKAGE, locale_dir()).expect("bindtextdomain");
+    bindtextdomain(GETTEXT_PACKAGE, platform::locale_dir()).expect("bindtextdomain");
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8").expect("bind_textdomain_codeset");
     textdomain(GETTEXT_PACKAGE).expect("textdomain");
 
@@ -50,25 +52,6 @@ fn main() -> glib::ExitCode {
     let app = LexApplication::new();
     app.set_resource_base_path(Some(RESOURCE_PREFIX));
     app.run()
-}
-
-/// Verzeichnis der Übersetzungen: Meson-Wert, sonst relativ zur ausführbaren
-/// Datei (`<prefix>/bin/../share/locale`), damit Windows-Builds ohne feste
-/// Pfade auskommen.
-fn locale_dir() -> std::path::PathBuf {
-    let configured = std::path::PathBuf::from(config::LOCALEDIR);
-    if configured.is_dir() {
-        return configured;
-    }
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| {
-            exe.parent()
-                .and_then(|p| p.parent())
-                .map(|p| p.to_path_buf())
-        })
-        .map(|prefix| prefix.join("share").join("locale"))
-        .unwrap_or(configured)
 }
 
 /// In der Locale „C“ (auch „C.UTF-8“) ignoriert gettext die Variable

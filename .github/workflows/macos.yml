@@ -33,3 +33,16 @@ jobs:
           build-aux/macos/install-deps.sh
       - name: Qualität prüfen und ARM64-Binärdatei bauen
         run: build-aux/macos/build.sh
+      - name: Hauptfenster mit isolierten Daten starten
+        timeout-minutes: 2
+        env:
+          GESETZE_STARTUP_TEST: "1"
+          GSETTINGS_BACKEND: memory
+          XDG_DATA_HOME: ${{ runner.temp }}/gesetze/data
+          XDG_CONFIG_HOME: ${{ runner.temp }}/gesetze/config
+          XDG_CACHE_HOME: ${{ runner.temp }}/gesetze/cache
+        run: |
+          set -eo pipefail
+          target/release/gesetze | tee "$RUNNER_TEMP/startup.log"
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          grep -Fx "GESETZE_READY org.gnomelex.Gesetze.Devel $version-dev+${GITHUB_SHA:0:7}" "$RUNNER_TEMP/startup.log"

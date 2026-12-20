@@ -38,6 +38,21 @@ mod imp {
                 return;
             }
             let window = LexWindow::new(&*app);
+            // Der CI-Starttest wartet auf die erste Aktualisierung des Fensters.
+            if crate::config::is_development()
+                && std::env::var("GESETZE_STARTUP_TEST").as_deref() == Ok("1")
+            {
+                window.add_tick_callback(|window, _| {
+                    if window.is_mapped() {
+                        println!("GESETZE_READY {APP_ID} {VERSION}");
+                        let app = window.application().expect("Hauptfenster ohne Anwendung");
+                        glib::idle_add_local_once(move || app.quit());
+                        glib::ControlFlow::Break
+                    } else {
+                        glib::ControlFlow::Continue
+                    }
+                });
+            }
             window.present();
         }
 
