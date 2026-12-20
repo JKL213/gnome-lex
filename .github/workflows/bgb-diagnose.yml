@@ -1,0 +1,23 @@
+name: BGB-Verbindungsdiagnose
+on:
+  push:
+    branches: [JKL213/mac-builds]
+    paths: ['.github/workflows/bgb-diagnose.yml']
+permissions: {}
+jobs:
+  download:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - name: BGB und Kontrollquelle mit GET vergleichen
+        shell: bash
+        run: |
+          for url in https://www.gesetze-im-internet.de/bgb/xml.zip https://raw.githubusercontent.com/Gesetze-fuer-KI/landesrecht-by/main/ba/by-bayverf.md; do
+            python3 -c 'import socket,sys,urllib.parse; print(sorted({r[4][0] for r in socket.getaddrinfo(urllib.parse.urlparse(sys.argv[1]).hostname,443)}))' "$url"
+            curl --fail --silent --show-error --connect-timeout 12 --max-time 30 --output download \
+              --write-out 'GET %{url_effective} HTTP=%{http_code} IP=%{remote_ip} DNS=%{time_namelookup} TCP=%{time_connect} TLS=%{time_appconnect} Gesamt=%{time_total} Bytes=%{size_download}\n' "$url" || echo "curl-Status $?"
+          done
