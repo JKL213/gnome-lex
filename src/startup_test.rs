@@ -74,6 +74,7 @@ pub async fn run(window: LexWindow) {
             assert_eq!(crate::settings::preferred_language().as_deref(), Some("en"));
             assert_eq!(gettextrs::gettext("Einstellungen"), "Preferences");
             functional::verify(&current()).await;
+            functional::verify_bgb().await;
             if std::env::var_os("GESETZE_TLS_TEST_PORT").is_some() {
                 check_https().await;
             }
@@ -119,12 +120,4 @@ async fn check_https() {
         .unwrap();
     assert!(std::str::from_utf8(&law).unwrap().contains(source.name));
     println!("HTTPS: Landesgesetz geladen");
-    if std::env::var("GESETZE_CHECK_BGB").as_deref() == Ok("1") {
-        let source = crate::importer::Source::by_slug("bgb").unwrap();
-        let archive = crate::importer::download(&source.url(), |_, _| {})
-            .await
-            .unwrap();
-        assert!(archive.starts_with(b"PK"), "Kein ZIP-Archiv");
-        println!("HTTPS: BGB-Archiv geladen");
-    }
 }

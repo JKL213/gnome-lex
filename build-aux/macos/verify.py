@@ -44,15 +44,24 @@ def verify(contents):
                XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"),
                XDG_CACHE_HOME=str(home / "cache"), GESETZE_TEST_HOME=str(home), DYLD_PRINT_LIBRARIES="1")
     launch(main, home, dict(env, GESETZE_BUNDLE_TEST="write"))
-    # Manche Runner erreichen den Bundesdienst nicht. Bei erreichbarem
-    # Dienst muss auch der Importer das Archiv erfolgreich laden.
-    probe = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--head",
-                            "--max-time", "12", "https://www.gesetze-im-internet.de/bgb/xml.zip"],
-                           stdout=subprocess.DEVNULL)
-    if probe.returncode == 0:
-        env["GESETZE_CHECK_BGB"] = "1"
+    # GET wie in der App. Verbindungsfehler vor TLS getrennt von Fehlern
+    # der Zertifikatsprüfung, HTTP-Antworten und ungültigen Archiven behandeln.
+    probe = subprocess.run([
+        "curl", "--fail", "--silent", "--show-error", "--output", os.devnull,
+        "--connect-timeout", "12", "--max-time", "30",
+        "--write-out", "%{time_namelookup} %{time_connect} %{time_appconnect} %{http_code}",
+        "https://www.gesetze-im-internet.de/bgb/xml.zip",
+    ], capture_output=True, text=True)
+    dns, tcp, tls, status = probe.stdout.split()
+    print(f"BGB vom Runner: DNS={dns}s TCP={tcp}s TLS={tls}s HTTP={status}")
+    if probe.returncode in (6, 7, 28) and float(tcp) == 0:
+        print(f"::notice::BGB-Livetest auf diesem Runner nicht möglich ({probe.stderr.strip()}). "
+              "Vollständiger Archivimport wird separat geprüft.")
     else:
-        print("::warning::BGB-Dienst vom Runner nicht erreichbar. HTTPS-Test mit Landesrecht.")
+        if probe.returncode:
+            print(probe.stderr)
+        probe.check_returncode()
+        env["GESETZE_CHECK_BGB"] = "1"
     # Lokaler Server mit absichtlich nicht vertrauenswürdigem Zertifikat.
     key, cert = home / "key.pem", home / "cert.pem"
     run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -82,8 +91,17 @@ def launch(main, home, env):
         if not line.startswith("dyld"):
             print(line)
     result.check_returncode()
-    if env["GESETZE_BUNDLE_TEST"] == "read" and "GESETZE_BUNDLE_OK" not in result.stdout:
-        raise RuntimeError("Neustart- oder TLS-Test fehlt")
+    if env["GESETZE_BUNDLE_TEST"] == "read":
+        live = env.get("GESETZE_CHECK_BGB") == "1"
+        if "GESETZE_BUNDLE_OK" not in result.stdout or "BGB-Archivtest:" not in result.stdout:
+            raise RuntimeError("Neustart-, TLS- oder BGB-Archivtest fehlt")
+        if live and "BGB-Livetest:" not in result.stdout:
+            raise RuntimeError("BGB-Livetest fehlt")
+        if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a", encoding="utf-8") as report:
+                report.write("### BGB\n\n- Vollständiges Testarchiv erfolgreich importiert.\n")
+                report.write("- HTTPS-Abruf und Import erfolgreich.\n" if live else
+                             "- Liveabruf übersprungen. Der Runner konnte keine Verbindung aufbauen.\n")
     if "database is locked" in result.stderr:
         raise RuntimeError("Datenbank beim Erststart gesperrt")
     expected = "GESETZE_READY org.gnomelex.Gesetze.Devel "

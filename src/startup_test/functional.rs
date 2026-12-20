@@ -172,3 +172,49 @@ pub(super) async fn empty(window: &LexWindow) {
     .await;
     capture(window, "01-hauptfenster").await;
 }
+
+/// Das vollständige Archiv bleibt außerhalb des App-Bundles und der Nutzerdaten.
+pub(super) async fn verify_bgb() {
+    let home = PathBuf::from(std::env::var_os("GESETZE_TEST_HOME").unwrap());
+    assert_eq!(glib::user_data_dir(), home.join("data"));
+    let fixture = home.join("bgb.zip");
+    let path = home.join("bgb-archiv.db");
+    gio::spawn_blocking(move || {
+        let bytes = std::fs::read(fixture).unwrap();
+        let xml = importer::extract_xml(&bytes).unwrap();
+        let report = importer::import_xml(&path, "bgb", &xml).unwrap();
+        assert_eq!(report.builddate, "20261202215508");
+        check_bgb(&path, report);
+    })
+    .await
+    .unwrap();
+    println!("BGB-Archivtest: vollständiges Original-ZIP importiert");
+    if std::env::var("GESETZE_CHECK_BGB").as_deref() == Ok("1") {
+        let path = home.join("bgb-live.db");
+        let report = importer::install_law(path.clone(), "bgb", |_| {})
+            .await
+            .unwrap();
+        gio::spawn_blocking(move || check_bgb(&path, report))
+            .await
+            .unwrap();
+        println!("BGB-Livetest: HTTPS-Download und Import erfolgreich");
+    }
+}
+
+fn check_bgb(path: &std::path::Path, report: importer::ImportReport) {
+    let db = Database::open(path).unwrap();
+    let law = db.law_by_slug("bgb").unwrap().unwrap();
+    assert_eq!(law.doknr, "BJNR001950896");
+    assert_eq!(law.jurabk, "BGB");
+    assert!(report.norms > 2000, "Unvollständiges BGB");
+    for paragraph in ["§ 1", "§ 433", "§ 2385"] {
+        assert!(
+            db.norm_id_by_enbez(law.id, paragraph).unwrap().is_some(),
+            "{paragraph} fehlt"
+        );
+    }
+    println!(
+        "BGB: {} Normen, XML-Build {}",
+        report.norms, report.builddate
+    );
+}

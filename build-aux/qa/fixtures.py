@@ -1,4 +1,5 @@
 """Erzeugt ein kleines lokales Anki-Paket ohne Nutzerdaten."""
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -8,6 +9,7 @@ import zipfile
 
 def prepare(home):
     (home / "screenshots").mkdir()
+    (home / "bgb.zip").write_bytes(bgb_archive())
     shutil.copy(Path(__file__).with_name("gesetz.xml"), home)
     collection = home / "collection.anki2"
     db = sqlite3.connect(collection)
@@ -31,3 +33,11 @@ def prepare(home):
     with zipfile.ZipFile(home / "Grundlagen.apkg", "w") as archive:
         archive.write(collection, collection.name)
         archive.writestr("media", "{}")
+
+
+def bgb_archive():
+    """Unverändertes XML-ZIP des Bundesdienstes, nur für die isolierte Prüfung."""
+    data = Path(__file__).with_name("bgb-20261202.zip").read_bytes()
+    if hashlib.sha256(data).hexdigest() != "8db01227871bec86358f0b79f24629538150edbaf8b783dec30471b08e5fc52a":
+        raise RuntimeError("Die BGB-Testdatei stimmt nicht mit der gespeicherten Prüfsumme überein")
+    return data

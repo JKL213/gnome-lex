@@ -43,3 +43,11 @@ Screenshots vor der Weitergabe auf persönliche Daten prüfen. Keine Datenbanken
 Der zweite Mac-Runner entpackt das ZIP in einen temporären Pfad und prüft Signatur, Architektur und Bibliotheksverweise. Vier Starts mit derselben isolierten Datenablage prüfen Import, Suche, Notiz, Karten, Darstellung, Sprachen und HTTPS. Unter Linux lässt sich der lokale Funktionsteil nach `build-aux/sdk-cargo.sh build` mit `python3 -B build-aux/qa/linux.py` in einer grafischen Sitzung ausführen.
 
 Die GTK-Aufnahmen zeigen App-Inhalte. Dock, Systemdialoge, Trackpad und die tatsächliche Retina-Darstellung erfordern die manuelle Prüfung. Fehlende Aufnahmen werden separat gemeldet. Die manuelle Abnahme bleibt bis zum Eingang eines Testberichts offen.
+
+### BGB-Archiv und Liveabruf
+
+Die Archivprüfung verwendet das unveränderte [XML-ZIP des Bundesdienstes](https://www.gesetze-im-internet.de/bgb/xml.zip) vom 2. Dezember 2026 in `build-aux/qa/bgb-20261202.zip`. Die Prüfsumme ist in `fixtures.py` hinterlegt. Das Archiv dient ausschließlich dem Integrationstest. Es wird weder im App-Bundle ausgeliefert noch bei einem fehlgeschlagenen Benutzerdownload eingespielt.
+
+Der Test entpackt das Archiv, importiert es in eine eigene temporäre Datenbank und prüft Dokumentkennung, Umfang und die §§ 1, 433 und 2385. Der Mac-Runner protokolliert die Zeiten für DNS, TCP und TLS separat. Bei fehlender Verbindung vor dem TLS-Handshake wird der Liveabruf im Laufbericht als übersprungen ausgewiesen. Zertifikatsfehler und fehlgeschlagene Importe lassen den Test fehlschlagen.
+
+Unter Linux prüft `python3 -B build-aux/qa/linux.py --live-bgb` zusätzlich den echten Download mit dem regulären Importer. Für diesen Aufruf ist Netzwerkzugriff erforderlich. Der manuelle Download auf einem privaten Mac bleibt ein eigener Prüfpunkt.
