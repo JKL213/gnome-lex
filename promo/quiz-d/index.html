@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Fünf Sekunden BGB</title>
+<style>
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+main{width:1920px;height:1080px;position:relative;overflow:hidden;--ink:#221743;--lilac:#cabaff;--pink:#ff8ec0;--cream:#fffaf0;--mint:#78ebad;background:var(--lilac);color:var(--ink);font:700 49px/1.12 'Liberation Sans',sans-serif;letter-spacing:-2px}
+main.reel{width:1080px;height:1920px}
+section{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:85px;overflow:hidden}
+h1,h2{font-size:113px;line-height:.98;letter-spacing:-6px}
+#quiz{background:radial-gradient(#9b86d9 2px,transparent 2.5px) 0 0/32px 32px}
+#left{width:730px}
+h1{font-size:84px;letter-spacing:-4px}
+#dial{display:flex;align-items:center;gap:32px;margin-bottom:52px;font-size:43px;letter-spacing:-1.6px}
+#clock{display:grid;place-items:center;position:relative;width:162px;height:162px}
+#clock svg{position:absolute;inset:0;width:100%;transform:rotate(-90deg)}
+#seconds{position:relative;font-size:87px;letter-spacing:-5px}
+#options{display:grid;gap:32px;width:850px}
+.choice,#solution,#snapshot,.chip{background:var(--cream);border:6px solid var(--ink);border-radius:34px;box-shadow:10px 12px 0 var(--ink)}
+.choice{display:flex;align-items:center;gap:30px;font-size:46px;padding:36px 30px}
+.choice b{display:grid;place-items:center;width:82px;height:82px;flex:none;border-radius:50%;border:4px solid;background:var(--pink)}
+#b b{background:#ffdf65}
+#c b{background:#95d8ff}
+#reveal{background:var(--mint)}
+#solution{width:1330px;padding:94px 65px;text-align:center;position:relative;transform:rotate(-3deg)}
+#solution h2{font-size:108px}
+#solution p{margin-top:42px}
+.chip{display:inline-block;background:var(--pink);border-radius:150px;padding:24px 48px;transform:rotate(6deg);font-size:51px}
+#solution .chip{position:absolute;right:60px;top:-85px}
+.spark{position:absolute;left:50%;top:50%;width:26px;height:65px;border:4px solid var(--ink);border-radius:10px}
+#study{background:#ffda69}
+#snapshot{width:1060px;transform:rotate(2deg);overflow:hidden}
+#snapshot img{display:block;width:100%}
+#study h2{font-size:108px;margin:60px 0 34px}
+#study p{font-size:42px}
+#study .chip{transform:rotate(-5deg);background:var(--cream);font-size:39px}
+#finish{background:var(--ink);color:var(--cream);flex-direction:column;text-align:center;gap:40px}
+#finish img{width:190px}
+#finish h2{font-size:120px}
+#finish p{color:var(--lilac);font-size:43px;line-height:1.4;letter-spacing:-1px}
+.reel section{flex-direction:column;gap:78px;padding:0 56px 118px 0}
+.reel #left,.reel #options{width:850px}
+.reel #dial{margin-bottom:40px}
+.reel .choice{padding:27px 25px}
+.reel #solution{width:820px;padding:105px 38px 80px}
+.reel #solution h2{font-size:89px;letter-spacing:-4px}
+.reel #solution p{font-size:48px}
+.reel #study{text-align:center}
+.reel #snapshot{width:897px}
+.reel #finish h2{font-size:104px}
+</style>
+<main data-composition-id="quiz" data-start="0" data-duration="19" data-width="1920" data-height="1080">
+<section id="quiz">
+  <div id="left">
+    <div id="dial">
+      <div id="clock"><svg viewBox="0 0 162 162"><circle cx="81" cy="81" r="77" fill="#fffaf0" stroke="#221743" stroke-width="6"/><circle id="arc" cx="81" cy="81" r="65" fill="none" stroke="#ff5596" stroke-width="13" stroke-dasharray="408.41"/></svg><span id="seconds">5</span></div>
+      <span>Sekunden.<br>Eine Frage.</span>
+    </div>
+    <h1>Wann beginnt<br>die Rechtsfähigkeit<br>eines Menschen?</h1>
+  </div>
+  <div id="options">
+    <div class="choice" id="a"><b>A</b>Bei der Zeugung</div>
+    <div class="choice" id="b"><b>B</b>Mit der Vollendung<br>der Geburt</div>
+    <div class="choice" id="c"><b>C</b>Am 18. Geburtstag</div>
+  </div>
+</section>
+<section id="reveal">
+  <div id="burst"></div>
+  <div id="solution"><div class="chip">B stimmt!</div><h2>Mit der Vollendung<br>der Geburt.</h2><p>§ 1 BGB</p></div>
+</section>
+<section id="study">
+  <div><div class="chip">Gewusst?</div><h2>Dann zur<br>nächsten<br>Karte.</h2><p>Hol deine Anki-Karten<br>direkt in die App.</p></div>
+  <div id="snapshot"><img src="lernen.webp" alt="Lernkartei"></div>
+</section>
+<section id="finish">
+  <img src="logo.svg" alt=""><h2>Gesetze für Linux</h2>
+  <p>jkl213.github.io/gnome-lex</p>
+</section>
+</main>
+<script src="gsap.min.js"></script>
+<script>
+const tl=gsap.timeline({paused:true,defaults:{ease:'power3.out'}})
+window.__timelines={quiz:tl}
+gsap.set('#reveal,#study,#finish',{opacity:0})
+tl.from('#dial',{rotation:-6,y:-68,opacity:0,duration:.52},0)
+  .from('h1',{y:45,opacity:0,duration:.5},.22)
+  .from('.choice',{x:260,opacity:0,stagger:.22,duration:.48,ease:'back.out(1.25)'},.72)
+  .to('#arc',{strokeDashoffset:408.41,duration:5,ease:'none'},2)
+for(let n=1;n<=5;n++){
+  tl.set('#seconds',{textContent:String(5-n)},2+n)
+    .fromTo('#seconds',{scale:1.27},{scale:1,duration:.26},2+n)
+}
+tl.to('#a,#c',{opacity:.32,scale:.94,duration:.25},7.02)
+  .to('#b',{backgroundColor:'#78ebad',rotation:-3,scale:1.03,duration:.35},7.07)
+  .set('#reveal',{opacity:1},7.92)
+  .from('#reveal',{clipPath:'circle(0% at 50% 50%)',duration:.52},7.92)
+  .from('#solution',{rotation:14,scale:.45,opacity:0,duration:.62,ease:'back.out(1.5)'},8.02)
+  .from('#solution .chip',{scale:2,opacity:0,duration:.24},8.56)
+  .from('#solution p',{opacity:0,y:25,duration:.42},8.75)
+for(let n=0;n<40;n++){
+  const spark=document.createElement('i')
+  spark.className='spark'
+  spark.style.background=['#ffda69','#ff8ec0','#cabaff','#fffaf0'][n%4]
+  document.querySelector('#burst').append(spark)
+  const angle=n*2.4
+  const distance=630+(n*79)%515
+  tl.fromTo(spark,{x:0,y:0,rotation:0},{x:distance*Math.cos(angle),y:distance*Math.sin(angle),rotation:n*67,duration:1.45,ease:'power2.out'},8.04)
+    .to(spark,{y:'+=320',opacity:0,duration:1.5,ease:'power1.in'},9.49)
+}
+tl.set('#study',{opacity:1},11.42)
+  .from('#study',{yPercent:100,duration:.54,ease:'power3.inOut'},11.42)
+  .from('#snapshot',{rotation:10,y:180,opacity:0,duration:.62},11.74)
+  .from('#study .chip,#study h2,#study p',{opacity:0,y:35,duration:.42,stagger:.22},11.89)
+  .set('#finish',{opacity:1},16)
+  .from('#finish',{clipPath:'circle(0% at 50% 50%)',duration:.58},16)
+  .from('#finish img,#finish h2,#finish p',{opacity:0,y:30,duration:.5,stagger:.12},16.28)
+</script></html>
