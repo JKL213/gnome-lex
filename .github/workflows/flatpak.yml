@@ -1,7 +1,5 @@
-# Baut bei jedem Push auf main (und manuell) das Flatpak-Bundle und hängt es
-# als Artefakt an; bei Tags „v*“ zusätzlich als Release-Download.
-# Pushes, die nur die Webseite ändern, lösen keinen Build aus.
-name: Flatpak
+# Bei Versions-Tags erscheinen alle drei Pakete gemeinsam im Pre-release.
+name: Linux-Pakete
 
 on:
   push:
@@ -14,11 +12,10 @@ on:
 jobs:
   flatpak:
     runs-on: ubuntu-latest
-    # Nötig, damit das Release angelegt und die Datei angehängt werden kann.
     permissions:
-      contents: write
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - run: python3 build-aux/check-version.py
 
@@ -41,18 +38,10 @@ jobs:
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             "$PWD/_flatpak-repo" gesetze-devel.flatpak org.gnomelex.Gesetze.Devel
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gesetze-devel.flatpak
           path: gesetze-devel.flatpak
-
-      - name: Release-Datei anhängen
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: gesetze-devel.flatpak
-          generate_release_notes: true
-          prerelease: true
 
       - name: Repository für die Signierung übergeben
         if: github.ref == 'refs/heads/main'
@@ -64,6 +53,72 @@ jobs:
           name: flatpak-repo
           path: flatpak-repo.tar
           retention-days: 1
+
+  native:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: rpm
+            image: registry.fedoraproject.org/fedora:44
+          - format: deb
+            image: ubuntu:26.04
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build-Abhängigkeiten installieren
+        run: build-aux/packages/install-deps.sh ${{ matrix.format }}
+      - name: Paket bauen
+        run: build-aux/package.sh ${{ matrix.format }}
+      - name: Installation prüfen
+        run: |
+          case "${{ matrix.format }}" in
+            rpm)
+              dnf install -y ./_build/packages/*/gesetze-*.rpm
+              rpm -V gesetze
+              ;;
+            deb)
+              dpkg -i _build/packages/gesetze_*.deb
+              dpkg-query -W gesetze
+              ;;
+          esac
+          test -x /usr/bin/gesetze
+          LC_ALL=C ldd -r /usr/bin/gesetze > dependencies.txt 2>&1
+          if grep -E 'not found|undefined symbol' dependencies.txt; then
+            exit 1
+          fi
+          gsettings list-schemas | grep -Fx org.gnomelex.Gesetze
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gesetze-${{ matrix.format }}
+          path: _build/packages/**/gesetze*.${{ matrix.format }}
+          if-no-files-found: error
+
+  release:
+    needs: [flatpak, native]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gesetze-*
+          path: packages
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            packages/**/*.flatpak
+            packages/**/*.rpm
+            packages/**/*.deb
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: true
 
   publish:
     needs: flatpak

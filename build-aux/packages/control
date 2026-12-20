@@ -1,0 +1,15 @@
+Source: gesetze
+Section: education
+Priority: optional
+Maintainer: Gesetze <gesetze@example.invalid>
+
+Package: gesetze
+Architecture: any
+Depends: ${shlibs:Depends},
+         libglib2.0-0t64 (>= 2.88),
+         libgtk-4-1 (>= 4.22),
+         libadwaita-1-0 (>= 1.9),
+         libsoup-3.0-0 (>= 3.6)
+Description: Deutsche Bundesgesetze lesen und annotieren
+ Gesetze zeigt deutsche Bundesgesetze an und unterstützt Anmerkungen
+ sowie das Lernen mit Karteikarten.

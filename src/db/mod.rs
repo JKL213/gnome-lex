@@ -150,10 +150,17 @@ impl Database {
     }
 
     fn init(mut conn: Connection) -> Result<Self> {
+        // Fenster und Karteikarten öffnen die neue Datei parallel. Der Wechsel
+        // zu WAL benötigt eine exklusive Sperre und kann ohne Busy-Handler
+        // scheitern. Nur die Initialisierung serialisieren, nicht die Nutzung.
+        static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = INIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
-        conn.execute_batch(SCHEMA)?;
-        conn.execute_batch(cards::SCHEMA)?;
         let tx = conn.transaction()?;
+        tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(cards::SCHEMA)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version < SCHEMA_VERSION {
             tx.execute_batch(
@@ -1155,6 +1162,24 @@ mod tests {
     use super::*;
     use crate::importer::xml::{ParsedLawMeta, ParsedNorm, ParsedUnit};
     use crate::model::text::Span;
+
+    #[test]
+    fn concurrent_first_open_initializes_laws_and_cards() {
+        let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+        let path = dir.join("gesetze.db");
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    let db = Database::open(&path).unwrap();
+                    assert!(db.laws().unwrap().is_empty());
+                    assert!(db.card_decks(chrono::NaiveDate::MIN).unwrap().is_empty());
+                });
+            }
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn sample_law(text_433: &str) -> ParsedLaw {
         ParsedLaw {
