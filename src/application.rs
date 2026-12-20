@@ -19,7 +19,9 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct LexApplication;
+    pub struct LexApplication {
+        startup_test_started: std::cell::Cell<bool>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for LexApplication {
@@ -41,11 +43,10 @@ mod imp {
                 return;
             }
             let window = LexWindow::new(&*app);
-            // Das Dock reaktiviert die laufende Anwendung über GApplication.
-            window.set_hide_on_close(cfg!(target_os = "macos"));
             // Der CI-Starttest wartet auf die erste Aktualisierung des Fensters.
             if crate::config::is_development()
                 && std::env::var("GESETZE_STARTUP_TEST").as_deref() == Ok("1")
+                && !self.startup_test_started.replace(true)
             {
                 window.add_tick_callback(|window, _| {
                     if window.is_mapped() {

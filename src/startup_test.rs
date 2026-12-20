@@ -38,11 +38,15 @@ pub async fn run(window: LexWindow) {
         // Die nativen Fensterübergänge laufen auf macOS asynchron.
         gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
         window.close();
-        assert!(!window.is_visible());
+        assert!(app.windows().iter().all(|w| !w.is::<LexWindow>()));
+        drop(window);
         gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
         app.activate();
         gtk::glib::timeout_future(std::time::Duration::from_millis(500)).await;
-        assert!(window.is_visible());
+        assert!(app
+            .windows()
+            .iter()
+            .any(|w| w.is::<LexWindow>() && w.is_mapped()));
         assert_eq!(
             app.windows().iter().filter(|w| w.is::<LexWindow>()).count(),
             1

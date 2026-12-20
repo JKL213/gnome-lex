@@ -52,6 +52,9 @@ fn main() -> glib::ExitCode {
 
     let app = LexApplication::new();
     app.set_resource_base_path(Some(RESOURCE_PREFIX));
+    // Unter macOS bleibt die Anwendung nach dem Schließen des letzten
+    // Fensters über das Dock erreichbar. app.quit beendet sie ausdrücklich.
+    let _dock = cfg!(target_os = "macos").then(|| app.hold());
     app.run()
 }
 
