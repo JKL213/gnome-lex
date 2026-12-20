@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dokumente builddate="20260101000000" doknr="TEST">
+  <norm doknr="TEST"><metadaten><jurabk>BGB</jurabk><langue>Bürgerliches Gesetzbuch (Testauszug)</langue></metadaten><textdaten/></norm>
+  <norm doknr="TESTG1"><metadaten><jurabk>BGB</jurabk><gliederungseinheit><gliederungskennzahl>010</gliederungskennzahl><gliederungsbez>Buch 1</gliederungsbez><gliederungstitel>Allgemeiner Teil</gliederungstitel></gliederungseinheit></metadaten><textdaten/></norm>
+  <norm doknr="TEST1"><metadaten><jurabk>BGB</jurabk><enbez>§ 1</enbez><titel>Beginn der Rechtsfähigkeit</titel></metadaten><textdaten><text format="XML"><Content><P>Die Rechtsfähigkeit des Menschen beginnt mit der Vollendung der Geburt.</P></Content></text></textdaten></norm>
+  <norm doknr="TEST2"><metadaten><jurabk>BGB</jurabk><enbez>§ 2</enbez><titel>Eintritt der Volljährigkeit</titel></metadaten><textdaten><text format="XML"><Content><P>Die Volljährigkeit tritt mit der Vollendung des 18. Lebensjahres ein.</P></Content></text></textdaten></norm>
+</dokumente>

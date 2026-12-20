@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Startprüfung für Entwicklungsbuilds mit isolierten CI-Daten.
+mod functional;
+
 use gtk::{gio, prelude::*};
 
 use crate::{
@@ -53,17 +55,42 @@ pub async fn run(window: LexWindow) {
         );
     }
     assert!(gio::TlsBackend::default().supports_tls(), "TLS fehlt");
+    let current = || {
+        app.windows()
+            .into_iter()
+            .find_map(|w| w.downcast::<LexWindow>().ok())
+            .unwrap()
+    };
     match std::env::var("GESETZE_BUNDLE_TEST").as_deref() {
         Ok("write") => {
             let settings = crate::settings::settings();
+            settings.set_boolean("check-updates", false).unwrap();
+            functional::empty(&current()).await;
+            functional::seed().await;
             settings.set_string("language", "en").unwrap();
             gio::Settings::sync();
         }
         Ok("read") => {
             assert_eq!(crate::settings::preferred_language().as_deref(), Some("en"));
-            check_https().await;
+            assert_eq!(gettextrs::gettext("Einstellungen"), "Preferences");
+            functional::verify(&current()).await;
+            if std::env::var_os("GESETZE_TLS_TEST_PORT").is_some() {
+                check_https().await;
+            }
+            crate::settings::settings()
+                .set_string("language", "ru")
+                .unwrap();
+            gio::Settings::sync();
             println!("GESETZE_BUNDLE_OK");
         }
+        Ok("ru") => {
+            assert_eq!(gettextrs::gettext("Einstellungen"), "Параметры");
+            crate::settings::settings()
+                .set_string("language", "de")
+                .unwrap();
+            gio::Settings::sync();
+        }
+        Ok("de") => assert_eq!(gettextrs::gettext("Einstellungen"), "Einstellungen"),
         _ => {}
     }
     println!("GESETZE_READY {APP_ID} {VERSION}");

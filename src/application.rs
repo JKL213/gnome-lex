@@ -42,12 +42,16 @@ mod imp {
                 window.present();
                 return;
             }
+            let test = crate::config::is_development()
+                && std::env::var("GESETZE_STARTUP_TEST").as_deref() == Ok("1");
+            if test && std::env::var_os("GESETZE_TEST_HOME").is_some() {
+                gtk::Settings::default()
+                    .unwrap()
+                    .set_gtk_enable_animations(false);
+            }
             let window = LexWindow::new(&*app);
             // Der CI-Starttest wartet auf die erste Aktualisierung des Fensters.
-            if crate::config::is_development()
-                && std::env::var("GESETZE_STARTUP_TEST").as_deref() == Ok("1")
-                && !self.startup_test_started.replace(true)
-            {
+            if test && !self.startup_test_started.replace(true) {
                 window.add_tick_callback(|window, _| {
                     if window.is_mapped() {
                         let window = window.clone();

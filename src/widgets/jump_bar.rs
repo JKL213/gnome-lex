@@ -591,7 +591,7 @@ impl LexJumpBar {
     }
 
     /// Springt zum ausgewählten (sonst ersten) aktuellen Treffer.
-    fn jump_selected(&self, other_pane: bool) {
+    pub(crate) fn jump_selected(&self, other_pane: bool) {
         let imp = self.imp();
         let Some(norm_id) = imp.search.borrow().selected_norm_id(self.selected_index()) else {
             return;

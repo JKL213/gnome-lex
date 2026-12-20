@@ -2,6 +2,8 @@
 """Prüft das tatsächlich ausgelieferte Archiv ohne Cargo- oder Homebrew-Umgebung."""
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import os
+import shutil
+import sys
 import ssl
 import threading
 from pathlib import Path
@@ -9,6 +11,9 @@ import subprocess
 import tempfile
 
 from bundle import OUT, ROOT, links, run
+
+sys.path.insert(0, str(ROOT / "build-aux/qa"))
+from fixtures import prepare
 
 
 def verify(contents):
@@ -34,9 +39,10 @@ def verify(contents):
         if not path.is_file() or not path.stat().st_size:
             raise RuntimeError(f"Ressource fehlt: {path}")
     home = app.parent
+    prepare(home)
     env = dict(PATH="/usr/bin:/bin", HOME=str(home), GESETZE_STARTUP_TEST="1",
                XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"),
-               XDG_CACHE_HOME=str(home / "cache"), DYLD_PRINT_LIBRARIES="1")
+               XDG_CACHE_HOME=str(home / "cache"), GESETZE_TEST_HOME=str(home), DYLD_PRINT_LIBRARIES="1")
     launch(main, home, dict(env, GESETZE_BUNDLE_TEST="write"))
     # Manche Runner erreichen den Bundesdienst nicht. Bei erreichbarem
     # Dienst muss auch der Importer das Archiv erfolgreich laden.
@@ -63,6 +69,8 @@ def verify(contents):
         finally:
             server.shutdown()
             thread.join()
+    for language in ("ru", "de"):
+        launch(main, home, dict(env, GESETZE_BUNDLE_TEST=language))
 
 
 def launch(main, home, env):
@@ -89,4 +97,9 @@ if __name__ == "__main__":
     run("shasum", "-a", "256", "-c", "Gesetze-macOS-arm64.zip.sha256")
     with tempfile.TemporaryDirectory(prefix="Verschoben ä ") as tmp:
         run("ditto", "-x", "-k", "Gesetze-macOS-arm64.zip", tmp)
-        verify(Path(tmp).resolve() / "Gesetze.app/Contents")
+        home = Path(tmp).resolve()
+        try:
+            verify(home / "Gesetze.app/Contents")
+        finally:
+            if (home / "screenshots").exists():
+                shutil.copytree(home / "screenshots", OUT / "screenshots", dirs_exist_ok=True)

@@ -42,6 +42,8 @@ fn main() -> glib::ExitCode {
             ensure_messages_locale(lang);
         }
     }
+    // GTK darf die bereits gewählte Nachrichtensprache nicht zurücksetzen.
+    gtk::disable_setlocale();
     bindtextdomain(GETTEXT_PACKAGE, platform::locale_dir()).expect("bindtextdomain");
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8").expect("bind_textdomain_codeset");
     textdomain(GETTEXT_PACKAGE).expect("textdomain");

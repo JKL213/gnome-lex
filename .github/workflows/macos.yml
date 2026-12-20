@@ -9,6 +9,8 @@ on:
     branches: [main]
     paths-ignore: ["website/**"]
   workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
@@ -72,7 +74,16 @@ jobs:
           name: macos-testpaket
           path: target/macos
       - name: Entpacktes Bundle auf frischem Runner prüfen
-        run: python3 build-aux/macos/verify.py
+        run: python3 -B build-aux/macos/verify.py
+      - name: GTK-Aufnahmen und Testanleitung sichern
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macOS-Pruefung
+          path: |
+            target/macos/screenshots/*.png
+            docs/MACOS-TESTING.md
+          if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           archive: false

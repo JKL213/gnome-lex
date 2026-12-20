@@ -160,7 +160,7 @@ impl LexFlashcards {
         }
     }
 
-    fn is_studying(&self) -> bool {
+    pub(crate) fn is_studying(&self) -> bool {
         let imp = self.imp();
         imp.nav
             .visible_page()

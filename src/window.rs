@@ -1618,7 +1618,7 @@ impl LexWindow {
     // ------------------------------------------------------------------
 
     /// Leseansicht des ausgewählten Tabs; ohne Tab wird einer angelegt.
-    fn reader(&self) -> LexReader {
+    pub(crate) fn reader(&self) -> LexReader {
         match self.imp().tab_view.selected_page() {
             Some(page) => page.child().downcast().expect("LexReader"),
             None => self.new_tab(),
