@@ -14,8 +14,9 @@ export PATH="$GETTEXT_DIR/bin:$prefix/bin:$PATH"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 export GI_TYPELIB_PATH="$prefix/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
 
-rustc -Vv
-if ! rustc -Vv | grep -qx 'host: aarch64-apple-darwin'; then
+rust_info=$(rustc -Vv)
+echo "$rust_info"
+if ! grep -qx 'host: aarch64-apple-darwin' <<< "$rust_info"; then
     echo "Bitte eine native ARM64-Rust-Toolchain verwenden." >&2
     exit 1
 fi
