@@ -77,6 +77,7 @@ blueprint_sources = files(
   'ui/annotation_row.blp',
   'ui/search_row.blp',
   'ui/jump_bar.blp',
+  'ui/jump_popover.blp',
   'ui/download_center.blp',
   'ui/download_row.blp',
   'ui/flashcards.blp',

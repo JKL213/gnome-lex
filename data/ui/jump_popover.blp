@@ -1,0 +1,83 @@
+using Gtk 4.0;
+
+// Der Fokus bleibt beim Tippen im Suchfeld.
+template $LexJumpPopover : Popover {
+  autohide: false;
+  has-arrow: false;
+  can-focus: false;
+  position: bottom;
+  styles ["jump-popover"]
+
+  child: Box {
+    orientation: vertical;
+
+    Box {
+      ScrolledWindow list_scroll {
+        hscrollbar-policy: external;
+        propagate-natural-height: true;
+
+        child: ListBox results {
+          can-focus: false;
+          selection-mode: single;
+          activate-on-single-click: true;
+          styles ["navigation-sidebar"]
+        };
+      }
+
+      Separator {
+        orientation: vertical;
+        visible: bind preview.visible;
+      }
+
+      ScrolledWindow preview {
+        visible: false;
+        hscrollbar-policy: external;
+        propagate-natural-height: true;
+
+        child: Box {
+          orientation: vertical;
+          spacing: 6;
+          margin-top: 10;
+          margin-bottom: 10;
+          margin-start: 14;
+          margin-end: 14;
+          styles ["jump-preview"]
+
+          Label preview_title {
+            xalign: 0;
+            wrap: true;
+            wrap-mode: word_char;
+            styles ["heading"]
+          }
+          Label preview_subtitle {
+            xalign: 0;
+            wrap: true;
+            wrap-mode: word_char;
+            styles ["dim-label"]
+          }
+          Label preview_body {
+            xalign: 0;
+            yalign: 0;
+            wrap: true;
+            wrap-mode: word_char;
+            styles ["jump-preview-body"]
+          }
+        };
+      }
+    }
+
+    Separator {}
+    Label hint {
+      label: _("Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt");
+      wrap: true;
+      wrap-mode: word_char;
+      max-width-chars: 1;
+      xalign: 0;
+      margin-top: 6;
+      margin-bottom: 6;
+      margin-start: 12;
+      margin-end: 12;
+      styles ["dim-label", "caption"]
+    }
+  };
+}
