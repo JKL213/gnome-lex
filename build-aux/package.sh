@@ -12,6 +12,9 @@ for tool in meson python3 $tools; do
     command -v "$tool" >/dev/null || { echo "$tool fehlt" >&2; exit 1; }
 done
 
+python3 build-aux/check-version.py
+# Beide Paketformate sortieren ~dev vor der entsprechenden stabilen Version.
+version=$(sed 's/^v//; s/-dev$/~dev/' VERSION)
 build="$PWD/_build/pkg"
 out="$PWD/_build/packages"
 mkdir -p "$out"
@@ -20,8 +23,6 @@ if [ -f "$build/meson-private/coredata.dat" ]; then
     reconfigure=--reconfigure
 fi
 meson setup $reconfigure "$build" --prefix=/usr --buildtype=release -Dprofile=default
-version=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' \
-    "$build/meson-info/intro-projectinfo.json")
 stage=$(mktemp -d "$build/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 meson install -C "$build" --destdir "$stage/root"
