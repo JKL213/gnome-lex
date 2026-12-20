@@ -46,3 +46,40 @@ jobs:
           target/release/gesetze | tee "$RUNNER_TEMP/startup.log"
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
           grep -Fx "GESETZE_READY org.gnomelex.Gesetze.Devel $version-dev+${GITHUB_SHA:0:7}" "$RUNNER_TEMP/startup.log"
+      - name: App bündeln und ad hoc signieren
+        run: |
+          python3 build-aux/macos/bundle.py
+          cd target/macos
+          shasum -a 256 Gesetze-macOS-arm64.zip > Gesetze-macOS-arm64.zip.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-testpaket
+          path: target/macos/Gesetze-macOS-arm64.zip*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  verify:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: macos-testpaket
+          path: target/macos
+      - name: Entpacktes Bundle auf frischem Runner prüfen
+        run: python3 build-aux/macos/verify.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: target/macos/Gesetze-macOS-arm64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: target/macos/Gesetze-macOS-arm64.zip.sha256
+          if-no-files-found: error

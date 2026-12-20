@@ -25,6 +25,10 @@ fn resource_dir() -> Option<PathBuf> {
 /// Vor dem ersten GIO-Zugriff und vor dem Start weiterer Threads aufrufen.
 pub fn init() {
     if let Some(resources) = resource_dir() {
+        let modules = resources.parent().unwrap().join("Frameworks/gio");
+        if modules.is_dir() {
+            std::env::set_var("GIO_MODULE_DIR", modules);
+        }
         let share = resources.join("share");
         let schemas = share.join("glib-2.0/schemas");
         if schemas.join("gschemas.compiled").is_file() {

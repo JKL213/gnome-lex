@@ -8,5 +8,5 @@ if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
 fi
 
 brew install pkgconf gtk4 libadwaita glib libsoup glib-networking \
-    blueprint-compiler gettext adwaita-icon-theme
+    blueprint-compiler gettext adwaita-icon-theme librsvg
 rustup component add clippy rustfmt
