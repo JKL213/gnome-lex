@@ -3,6 +3,8 @@
 
 # gnome-lex
 
+[![Flatpak – Entwicklungsversion installieren](docs/flatpak-install.svg)](https://jkl213.github.io/gnome-lex/gnome-lex.flatpakref)
+
 gnome-lex ist eine mit dem GTK-Toolkit für GNOME-Desktopumgebungen zusammengestellte App zum Lesen deutscher Gesetze. 
 Sie befindet sich in reger Entwicklung und ist seit August 2026 in einer äußerst frühen ausführbaren Version. (Für die drei deutschen Juristen die tatsächlich mal mit GNOME arbeiten).
 
