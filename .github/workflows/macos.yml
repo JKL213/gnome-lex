@@ -1,0 +1,35 @@
+name: macOS
+
+on:
+  push:
+    branches: [main, JKL213/mac-builds]
+    tags: ["v*"]
+    paths-ignore: ["website/**"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["website/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Apple Silicon – Build und Tests
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust und native Abhängigkeiten installieren
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          build-aux/macos/install-deps.sh
+      - name: Qualität prüfen und ARM64-Binärdatei bauen
+        run: build-aux/macos/build.sh
