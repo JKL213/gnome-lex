@@ -71,6 +71,7 @@ fn load_page(db: &Database, norm_id: i64) -> Result<Option<(NormPage, LawInfo)>,
     let (note, annotations) = match norm.info.enbez.as_deref() {
         Some(enbez) => {
             let all = db.annotations_for_norm(&law.slug, enbez)?;
+            // Ältere Normnotizen ohne Textanker bleiben lesbar.
             let note = all
                 .iter()
                 .find(|a| a.kind == AnnotationKind::Note && a.paragraph == 0 && a.quote.is_empty())
@@ -359,13 +360,6 @@ impl LexReader {
                 }
             ));
         }
-    }
-
-    /// Aktualisiert die Notiz einer Norm in beiden Ansichten.
-    pub fn set_note(&self, law_id: i64, enbez: &str, text: Option<&str>) {
-        let imp = self.imp();
-        imp.view0.set_note(law_id, enbez, text);
-        imp.view1.set_note(law_id, enbez, text);
     }
 
     /// Lädt die Nachbarnorm von `edge_id` und hängt sie an die Ansicht an

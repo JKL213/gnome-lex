@@ -75,13 +75,10 @@ blueprint_sources = files(
   'ui/reader.blp',
   'ui/norm_view.blp',
   'ui/outline_row.blp',
-  'ui/annotation_row.blp',
-  'ui/search_row.blp',
   'ui/jump_bar.blp',
   'ui/jump_popover.blp',
   'ui/download_center.blp',
   'ui/download_row.blp',
   'ui/flashcards.blp',
   'ui/preferences.blp',
-  'ui/shortcuts.blp',
 )

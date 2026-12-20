@@ -150,8 +150,8 @@ pub const SOURCES: &[Source] = &[
 ];
 
 /// Slug des Standardgesetzes (für Tests).
-#[allow(dead_code)]
-pub const DEFAULT_SLUG: &str = "bgb";
+#[cfg(test)]
+const DEFAULT_SLUG: &str = "bgb";
 
 /// Größe der Leseblöcke beim Download.
 const CHUNK_SIZE: usize = 64 * 1024;

@@ -330,18 +330,9 @@ msgstr "Избранное"
 msgid "Norm"
 msgstr "Норма"
 
-#: data/ui/window.blp:298
+#: src/widgets/norm_view.rs:1536
 msgid "Schema / Notiz"
 msgstr "Схема / заметка"
-
-#: data/ui/window.blp:305
-msgid "Panel schließen"
-msgstr "Закрыть панель"
-
-#: data/ui/window.blp:328
-msgid ""
-"Wird automatisch gespeichert und unter der Überschrift der Norm angezeigt."
-msgstr "Сохраняется автоматически и отображается под заголовком нормы."
 
 #: data/ui/window.blp:354
 msgid "Vorherige Norm (Alt+Bild↑)"
@@ -362,10 +353,6 @@ msgstr "Очистить журнал"
 #: data/ui/window.blp:417
 msgid "Favorit (Strg+D)"
 msgstr "В избранное (Ctrl+D)"
-
-#: data/ui/window.blp:424
-msgid "Schema / Notiz (Strg+Umschalt+N)"
-msgstr "Схема / заметка (Ctrl+Shift+N)"
 
 #: data/ui/window.blp:431
 msgid "Geteilte Ansicht (Strg+Umschalt+D)"
@@ -394,10 +381,6 @@ msgstr "_Разделённый вид"
 #: data/ui/window.blp:499
 msgid "_Favorit"
 msgstr "В _избранное"
-
-#: data/ui/window.blp:503
-msgid "Schema / _Notiz"
-msgstr "Схема / _заметка"
 
 #: data/ui/window.blp:509
 msgid "Schrift ver_größern"
@@ -438,10 +421,6 @@ msgstr "Следующая норма"
 #: src/application.rs:203
 msgid "Favorit setzen oder entfernen"
 msgstr "Добавить в избранное или удалить"
-
-#: src/application.rs:205
-msgid "Notiz / Schema ein- oder ausblenden"
-msgstr "Показать или скрыть заметку / схему"
 
 #: src/application.rs:211
 msgid "Ansicht"
@@ -904,10 +883,6 @@ msgstr "Открыть норму в новой вкладке"
 msgid "Norm als Favorit"
 msgstr "Добавить норму в избранное"
 
-#: src/widgets/norm_view.rs:3401
-msgid "Schema / Notiz zur Norm"
-msgstr "Схема / заметка к норме"
-
 #: src/widgets/preferences.rs:150
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr "Новый язык будет применён после следующего запуска."
@@ -1016,10 +991,6 @@ msgstr "Не удалось сохранить аннотацию"
 #: src/window.rs:1943
 msgid "Noch keine gelesenen Normen."
 msgstr "Прочитанных норм пока нет."
-
-#: src/window.rs:2195
-msgid "Notiz konnte nicht gespeichert werden"
-msgstr "Не удалось сохранить заметку"
 
 #: src/window.rs:2256 src/window.rs:2534
 msgid "Norm {enbez} wurde nicht gefunden."

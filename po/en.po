@@ -328,18 +328,9 @@ msgstr "Favorites"
 msgid "Norm"
 msgstr "Provision"
 
-#: data/ui/window.blp:298
+#: src/widgets/norm_view.rs:1536
 msgid "Schema / Notiz"
 msgstr "Schema / note"
-
-#: data/ui/window.blp:305
-msgid "Panel schließen"
-msgstr "Close panel"
-
-#: data/ui/window.blp:328
-msgid ""
-"Wird automatisch gespeichert und unter der Überschrift der Norm angezeigt."
-msgstr "Saved automatically and shown below the heading of the provision."
 
 #: data/ui/window.blp:354
 msgid "Vorherige Norm (Alt+Bild↑)"
@@ -360,10 +351,6 @@ msgstr "Clear history"
 #: data/ui/window.blp:417
 msgid "Favorit (Strg+D)"
 msgstr "Favorite (Ctrl+D)"
-
-#: data/ui/window.blp:424
-msgid "Schema / Notiz (Strg+Umschalt+N)"
-msgstr "Schema / note (Ctrl+Shift+N)"
 
 #: data/ui/window.blp:431
 msgid "Geteilte Ansicht (Strg+Umschalt+D)"
@@ -392,10 +379,6 @@ msgstr "Split _View"
 #: data/ui/window.blp:499
 msgid "_Favorit"
 msgstr "_Favorite"
-
-#: data/ui/window.blp:503
-msgid "Schema / _Notiz"
-msgstr "Schema / _Note"
 
 #: data/ui/window.blp:509
 msgid "Schrift ver_größern"
@@ -436,10 +419,6 @@ msgstr "Next provision"
 #: src/application.rs:203
 msgid "Favorit setzen oder entfernen"
 msgstr "Add or remove favorite"
-
-#: src/application.rs:205
-msgid "Notiz / Schema ein- oder ausblenden"
-msgstr "Show or hide note / schema"
 
 #: src/application.rs:211
 msgid "Ansicht"
@@ -891,10 +870,6 @@ msgstr "Open provision in new tab"
 msgid "Norm als Favorit"
 msgstr "Add provision to favorites"
 
-#: src/widgets/norm_view.rs:3401
-msgid "Schema / Notiz zur Norm"
-msgstr "Schema / note for this provision"
-
 #: src/widgets/preferences.rs:150
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr "The new language takes effect after the next start."
@@ -1000,10 +975,6 @@ msgstr "The annotation could not be saved"
 #: src/window.rs:1943
 msgid "Noch keine gelesenen Normen."
 msgstr "No provisions read yet."
-
-#: src/window.rs:2195
-msgid "Notiz konnte nicht gespeichert werden"
-msgstr "The note could not be saved"
 
 #: src/window.rs:2256 src/window.rs:2534
 msgid "Norm {enbez} wurde nicht gefunden."

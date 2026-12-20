@@ -71,7 +71,7 @@ pub struct NormPage {
     pub units: Vec<UnitInfo>,
     /// Kürzel des Gesetzes (für die Verweiserkennung).
     pub law_abbrev: String,
-    /// Eigene Notiz (Schema) zur Norm.
+    /// Schreibgeschützte Normnotiz aus älteren Versionen.
     pub note: Option<String>,
     /// Im Text verankerte Markierungen und Notizen.
     pub annotations: Vec<Annotation>,
@@ -163,9 +163,6 @@ pub struct Section {
     unit_ids: Vec<i64>,
     /// Marke am Abschnittsanfang (bleibt beim Einfügen davor stehen).
     start: gtk::TextMark,
-    /// Bereich der Notiz zwischen Überschrift und Normtext.
-    note_start: gtk::TextMark,
-    note_end: gtk::TextMark,
     /// Zeichenoffset, an dem der Normtext (Block 0) beginnt – relativ
     /// zum Abschnittsanfang.
     content_offset: i32,
@@ -493,16 +490,10 @@ impl LexNormView {
             None => buffer.end_iter().offset(),
         };
         let removed = to - from;
-        for mark in [
-            &section.start,
-            &section.title,
-            &section.note_start,
-            &section.note_end,
-            &section.content_end,
-        ]
-        .into_iter()
-        .chain(section.block_marks.iter())
-        .chain(section.footnote_marks.iter())
+        for mark in [&section.start, &section.title, &section.content_end]
+            .into_iter()
+            .chain(section.block_marks.iter())
+            .chain(section.footnote_marks.iter())
         {
             buffer.delete_mark(mark);
         }
@@ -856,68 +847,6 @@ impl LexNormView {
             if link.start >= from {
                 link.start += delta;
                 link.end += delta;
-            }
-        }
-    }
-
-    /// Ersetzt die Notiz (Schema) eines dargestellten Abschnitts.
-    pub fn set_note(&self, law_id: i64, enbez: &str, text: Option<&str>) {
-        let imp = self.imp();
-        let buffer = imp.text_view.buffer();
-        let found = imp
-            .sections
-            .borrow()
-            .iter()
-            .position(|s| s.norm.law_id == law_id && s.norm.enbez.as_deref() == Some(enbez));
-        let Some(index) = found else {
-            return;
-        };
-        let (note_start, note_end) = {
-            let sections = imp.sections.borrow();
-            (
-                sections[index].note_start.clone(),
-                sections[index].note_end.clone(),
-            )
-        };
-        let from = buffer.iter_at_mark(&note_start).offset();
-        let old_len = buffer.iter_at_mark(&note_end).offset() - from;
-        // Die Offsets verschiebt diese Funktion selbst (siehe unten); die
-        // Signalhandler aus `watch_buffer` dürfen es nicht zusätzlich tun.
-        let was_rendering = imp.rendering.replace(true);
-        buffer.delete(
-            &mut buffer.iter_at_mark(&note_start),
-            &mut buffer.iter_at_mark(&note_end),
-        );
-        imp.pending_tags.borrow_mut().clear();
-        let at = buffer.create_mark(None, &buffer.iter_at_mark(&note_start), false);
-        self.insert_note(&buffer, &at, text);
-        let to = buffer.iter_at_mark(&at).offset();
-        buffer.remove_all_tags(&buffer.iter_at_offset(from), &buffer.iter_at_offset(to));
-        for (a, b, tags) in imp.pending_tags.borrow().iter() {
-            for tag in tags {
-                buffer.apply_tag(tag, &buffer.iter_at_offset(*a), &buffer.iter_at_offset(*b));
-            }
-        }
-        imp.pending_tags.borrow_mut().clear();
-        if let Some(base) = self.tag("base") {
-            buffer.apply_tag(
-                &base,
-                &buffer.iter_at_offset(from),
-                &buffer.iter_at_offset(to),
-            );
-        }
-        buffer.move_mark(&note_end, &buffer.iter_at_mark(&at));
-        buffer.delete_mark(&at);
-        imp.rendering.set(was_rendering);
-        let delta = (to - from) - old_len;
-        if delta != 0 {
-            self.invalidate_hover();
-            imp.sections.borrow_mut()[index].content_offset += delta;
-            for link in imp.links.borrow_mut().iter_mut() {
-                if link.start >= from {
-                    link.start += delta;
-                    link.end += delta;
-                }
             }
         }
     }
@@ -1435,12 +1364,7 @@ impl LexNormView {
         let title_tags = self.tags_for(&[], &["norm-title"]);
         self.insert_text(&buffer, &at, &format!("{title}\n"), &title_tags);
 
-        // Notiz (Schema) zwischen Überschrift und Text
-        let note_start = buffer.create_mark(None, &buffer.iter_at_mark(&at), true);
-        self.insert_note(&buffer, &at, note.as_deref());
-        // Linksgravitation: der danach eingefügte Normtext darf die Marke
-        // nicht mitnehmen (sonst löscht `set_note` den ganzen Text).
-        let note_end = buffer.create_mark(None, &buffer.iter_at_mark(&at), true);
+        self.insert_legacy_note(&buffer, &at, note.as_deref());
         let content_offset = buffer.iter_at_mark(&at).offset() - section_offset;
 
         // Normtext
@@ -1567,8 +1491,6 @@ impl LexNormView {
             hints,
             unit_ids: units.iter().map(|u| u.id).collect(),
             start,
-            note_start,
-            note_end,
             content_offset,
             block_marks,
             block_lens,
@@ -1603,7 +1525,7 @@ impl LexNormView {
     }
 
     /// Fügt die Notiz (Schema) als hervorgehobenen Block ein.
-    fn insert_note(&self, buffer: &gtk::TextBuffer, at: &gtk::TextMark, note: Option<&str>) {
+    fn insert_legacy_note(&self, buffer: &gtk::TextBuffer, at: &gtk::TextMark, note: Option<&str>) {
         let Some(text) = note.map(str::trim).filter(|t| !t.is_empty()) else {
             return;
         };
@@ -3396,10 +3318,6 @@ fn build_context_menu(ctx: &MenuContext) -> gio::Menu {
     section.append(
         Some(&gettext("Norm als Favorit")),
         Some("win.toggle-favorite"),
-    );
-    section.append(
-        Some(&gettext("Schema / Notiz zur Norm")),
-        Some("win.toggle-notes"),
     );
     menu.append_section(None, &section);
     menu

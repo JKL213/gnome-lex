@@ -145,6 +145,24 @@ impl<'a> Cursor<'a> {
         }
     }
 
+    /// Überspringt ein Trennzeichen samt Leerraum nur bei einem Treffer.
+    fn list_separator(&mut self) -> bool {
+        let start = self.pos;
+        self.skip_ws();
+        if self.eat(",")
+            || self.eat("und")
+            || self.eat("oder")
+            || self.eat("bis")
+            || self.eat("sowie")
+        {
+            self.skip_ws();
+            true
+        } else {
+            self.pos = start;
+            false
+        }
+    }
+
     /// Liest eine Norm- oder Absatznummer wie „280“, „31a“, „312g“.
     fn number(&mut self) -> Option<&'a str> {
         let rest = self.rest();
@@ -152,25 +170,13 @@ impl<'a> Cursor<'a> {
         if digits == 0 {
             return None;
         }
-        let mut end = digits;
         let suffix = rest[digits..]
             .chars()
             .take_while(|c| c.is_ascii_lowercase())
             .count();
-        if suffix <= 2 {
-            // „31a“, aber nicht „5und“ (Suffix muss vom nächsten Wort getrennt sein).
-            let after = rest[digits + suffix..].chars().next();
-            let boundary = after.is_none_or(|c| !c.is_alphanumeric());
-            if boundary {
-                end += suffix;
-            } else if suffix > 0 {
-                return None;
-            }
-        } else {
-            return None;
-        }
-        let after = rest[end..].chars().next();
-        if after.is_some_and(|c| c.is_alphanumeric()) {
+        let end = digits + suffix;
+        // „31a“, aber nicht „5und“ oder „31a2“.
+        if suffix > 2 || rest[end..].starts_with(char::is_alphanumeric) {
             return None;
         }
         let s = &rest[..end];
@@ -215,14 +221,9 @@ fn qualifier_values(c: &mut Cursor<'_>) -> Option<String> {
     let first = c.number()?.to_owned();
     loop {
         let save = c.pos;
-        c.skip_ws();
-        let connector =
-            c.eat(",") || c.eat("und") || c.eat("oder") || c.eat("bis") || c.eat("sowie");
-        if !connector {
-            c.pos = save;
+        if !c.list_separator() {
             break;
         }
-        c.skip_ws();
         if c.number().is_none() {
             c.pos = save;
             break;
@@ -410,14 +411,9 @@ pub fn find_references(text: &str, current_law: &str) -> Vec<Reference> {
 
             // Weitere Normen derselben Aufzählung: „, 31a“, „ und 38“, „ bis 437“
             let save = c.pos;
-            c.skip_ws();
-            let connector =
-                c.eat(",") || c.eat("und") || c.eat("oder") || c.eat("bis") || c.eat("sowie");
-            if !connector {
-                c.pos = save;
+            if !c.list_separator() {
                 break;
             }
-            c.skip_ws();
             // Nach einem Qualifier gehören nachfolgende Zahlen bereits zum
             // Qualifier (wurden dort konsumiert); hier zählt nur eine echte
             // Normnummer, ggf. mit erneutem „§“.
@@ -621,6 +617,21 @@ mod tests {
 
     fn slice(text: &str, r: &Reference) -> String {
         text.chars().skip(r.start).take(r.end - r.start).collect()
+    }
+
+    #[test]
+    fn number_requires_word_boundary() {
+        for text in ["5und", "31a2", "31A", "31ä", "31abß"] {
+            let mut cursor = Cursor { text, pos: 0 };
+            assert_eq!(cursor.number(), None, "{text}");
+            assert_eq!(cursor.pos, 0);
+        }
+        let mut cursor = Cursor {
+            text: "31ab, 32",
+            pos: 0,
+        };
+        assert_eq!(cursor.number(), Some("31ab"));
+        assert_eq!(cursor.rest(), ", 32");
     }
 
     #[test]

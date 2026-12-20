@@ -147,7 +147,6 @@ impl LexApplication {
         self.set_accels_for_action("app.shortcuts", &["<Control>question"]);
         self.set_accels_for_action("win.mode::laws", &["<Alt>1"]);
         self.set_accels_for_action("win.mode::cards", &["<Alt>2"]);
-        self.set_accels_for_action("win.toggle-notes", &["<Control><Shift>n"]);
         self.set_accels_for_action("win.new-tab", &["<Control>t"]);
         self.set_accels_for_action("win.close-tab", &["<Control>w"]);
         self.set_accels_for_action("win.next-tab", &["<Control>Page_Down", "<Control>Tab"]);
@@ -201,10 +200,6 @@ impl LexApplication {
                     (&gettext("Vorherige Norm"), "<Alt>Page_Up"),
                     (&gettext("Nächste Norm"), "<Alt>Page_Down"),
                     (&gettext("Favorit setzen oder entfernen"), "<Control>d"),
-                    (
-                        &gettext("Notiz / Schema ein- oder ausblenden"),
-                        "<Control><Shift>n",
-                    ),
                 ],
             ),
             (

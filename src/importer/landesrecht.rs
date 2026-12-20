@@ -306,7 +306,8 @@ mod tests {
                     "{}",
                     s.slug
                 );
-                db.set_norm_note(s.slug, &first, "Notiz").unwrap();
+                let a = crate::db::legacy_note(s.slug, &first);
+                let note_id = db.insert_annotation(&a).unwrap();
                 assert!(matches!(
                     check_update(path.clone(), s.slug, |_| {}).await.unwrap(),
                     UpdateCheck::UpToDate(_)
@@ -317,7 +318,7 @@ mod tests {
                         .unwrap()
                         .is_some());
                     install_law(path.clone(), s.slug, |_| {}).await.unwrap();
-                    assert!(db.norm_note(s.slug, &first).unwrap().is_some());
+                    assert_eq!(db.annotation(note_id).unwrap().unwrap().note, a.note);
                 }
             }
             assert_eq!(db.laws().unwrap().len(), 16);

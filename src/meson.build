@@ -14,7 +14,6 @@ cargo_env.set('APP_ID', application_id)
 cargo_env.set('VERSION', meson.project_version())
 cargo_env.set('PROFILE', get_option('profile'))
 cargo_env.set('LOCALEDIR', localedir)
-cargo_env.set('PKGDATADIR', pkgdatadir)
 cargo_env.set('GSCHEMA_DIR', datadir / 'glib-2.0' / 'schemas')
 
 rust_sources = files(

@@ -29,7 +29,6 @@ template $LexWindow : Adw.ApplicationWindow {
       sidebar_switcher_bar.reveal: false;
       sidebar_switcher_inline.visible: true;
       split_view.collapsed: true;
-      notes_split.collapsed: true;
       jump_bar.compact: true;
       split_button.visible: false;
       history_button.visible: false;
@@ -280,69 +279,13 @@ template $LexWindow : Adw.ApplicationWindow {
                       title: _("Norm");
                       tag: "content";
 
-                      // Rechts einblendbares Panel für die eigene Notiz (Schema) zur Norm.
-                      child: Adw.OverlaySplitView notes_split {
-                        sidebar-position: end;
-                        show-sidebar: false;
-                        min-sidebar-width: 260;
-                        max-sidebar-width: 440;
-                        sidebar-width-fraction: 0.32;
+                      // Tabs: Übersicht um die Werkzeugleiste, Tab-Leiste unter der
+                      // Kopfleiste (nur bei mehreren Tabs sichtbar), je Tab eine Leseansicht.
+                      child: Adw.TabOverview tab_overview {
+                        view: tab_view;
+                        enable-new-tab: true;
 
-                        sidebar: Adw.ToolbarView {
-                          [top]
-                          Adw.HeaderBar {
-                            show-start-title-buttons: false;
-                            show-end-title-buttons: false;
-
-                            title-widget: Adw.WindowTitle notes_title {
-                              title: _("Schema / Notiz");
-                              subtitle: "";
-                            };
-
-                            [end]
-                            Button {
-                              icon-name: "window-close-symbolic";
-                              tooltip-text: _("Panel schließen");
-                              action-name: "win.toggle-notes";
-                            }
-                          }
-
-                          content: ScrolledWindow {
-                            hscrollbar-policy: never;
-                            vexpand: true;
-
-                            child: TextView notes_view {
-                              wrap-mode: word_char;
-                              accepts-tab: false;
-                              top-margin: 8;
-                              bottom-margin: 8;
-                              left-margin: 8;
-                              right-margin: 8;
-
-                              styles ["notes-view"]
-                            };
-                          };
-
-                          [bottom]
-                          Label notes_hint {
-                            label: _("Wird automatisch gespeichert und unter der Überschrift der Norm angezeigt.");
-                            wrap: true;
-                            margin-top: 6;
-                            margin-bottom: 8;
-                            margin-start: 12;
-                            margin-end: 12;
-
-                            styles ["dim-label", "caption"]
-                          }
-                        };
-
-                        // Tabs: Übersicht um die Werkzeugleiste, Tab-Leiste unter der
-                        // Kopfleiste (nur bei mehreren Tabs sichtbar), je Tab eine Leseansicht.
-                        content: Adw.TabOverview tab_overview {
-                          view: tab_view;
-                          enable-new-tab: true;
-
-                          child: Adw.ToolbarView {
+                        child: Adw.ToolbarView {
                           [top]
                           Adw.HeaderBar {
                             [start]
@@ -419,13 +362,6 @@ template $LexWindow : Adw.ApplicationWindow {
                             }
 
                             [end]
-                            ToggleButton notes_button {
-                              icon-name: "document-edit-symbolic";
-                              tooltip-text: _("Schema / Notiz (Strg+Umschalt+N)");
-                              action-name: "win.toggle-notes";
-                            }
-
-                            [end]
                             ToggleButton split_button {
                               icon-name: "view-dual-symbolic";
                               tooltip-text: _("Geteilte Ansicht (Strg+Umschalt+D)");
@@ -454,7 +390,6 @@ template $LexWindow : Adw.ApplicationWindow {
                           }
 
                           content: Adw.TabView tab_view {};
-                          };
                         };
                       };
                     };
@@ -498,10 +433,6 @@ menu primary_menu {
     item {
       label: _("_Favorit");
       action: "win.toggle-favorite";
-    }
-    item {
-      label: _("Schema / _Notiz");
-      action: "win.toggle-notes";
     }
   }
   section {

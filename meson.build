@@ -26,7 +26,6 @@ prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
 localedir = prefix / get_option('localedir')
 datadir = prefix / get_option('datadir')
-pkgdatadir = datadir / meson.project_name()
 iconsdir = datadir / 'icons'
 
 if get_option('profile') == 'development'

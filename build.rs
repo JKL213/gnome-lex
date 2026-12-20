@@ -20,14 +20,7 @@ fn main() {
     println!("cargo:rerun-if-changed=data/org.gnomelex.Gesetze.gschema.xml");
     println!("cargo:rerun-if-changed=data/icons");
     println!("cargo:rerun-if-changed=data/ui");
-    for var in [
-        "APP_ID",
-        "VERSION",
-        "PROFILE",
-        "LOCALEDIR",
-        "PKGDATADIR",
-        "GSCHEMA_DIR",
-    ] {
+    for var in ["APP_ID", "VERSION", "PROFILE", "LOCALEDIR", "GSCHEMA_DIR"] {
         println!("cargo:rerun-if-env-changed={var}");
     }
 
@@ -168,5 +161,4 @@ fn export_config(out_dir: &Path) {
     set("APP_ID", "org.gnomelex.Gesetze.Devel".into());
     set("PROFILE", "development".into());
     set("LOCALEDIR", out_dir.join("locale").display().to_string());
-    set("PKGDATADIR", out_dir.display().to_string());
 }

@@ -8,7 +8,6 @@
 //! zwischen den Gesetzen und den Karteikarten.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::PathBuf;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -31,8 +30,6 @@ use crate::widgets::{
 const UPDATE_CHECK_INTERVAL_HOURS: i64 = 24;
 /// Höchstzahl der Einträge im Verlauf.
 const HISTORY_LIMIT: usize = 60;
-/// Verzögerung, nach der eine geänderte Notiz gespeichert wird.
-const NOTE_SAVE_DELAY_MS: u64 = 800;
 
 /// Ergebnis von „Alle aktualisieren“: Statt eines Toasts je Gesetz gibt es
 /// am Ende eine Sammelmeldung.
@@ -109,14 +106,6 @@ mod imp {
         /// Zuletzt ausgewählter Tab (wird beim Wechsel in den Hintergrund gestellt).
         pub last_reader: RefCell<Option<LexReader>>,
         #[template_child]
-        pub notes_split: TemplateChild<adw::OverlaySplitView>,
-        #[template_child]
-        pub notes_title: TemplateChild<adw::WindowTitle>,
-        #[template_child]
-        pub notes_view: TemplateChild<gtk::TextView>,
-        #[template_child]
-        pub notes_button: TemplateChild<gtk::ToggleButton>,
-        #[template_child]
         pub history_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub history_popover: TemplateChild<gtk::Popover>,
@@ -152,12 +141,6 @@ mod imp {
         pub update_batch: RefCell<Option<UpdateBatch>>,
         /// Geöffnetes Download-Center, um es nach Importen zu aktualisieren.
         pub download_center: RefCell<Option<glib::WeakRef<LexDownloadCenter>>>,
-        /// Norm, zu der das Notizpanel gerade gehört: (Slug, Bezeichnung, Gesetzes-ID).
-        pub note_target: RefCell<Option<(String, String, i64)>>,
-        /// Das Panel wird gerade befüllt (Änderungssignal ignorieren).
-        pub note_loading: Cell<bool>,
-        pub note_dirty: Cell<bool>,
-        pub note_timer: RefCell<Option<glib::SourceId>>,
         /// Verlauf der gelesenen Normen, neueste zuletzt.
         pub history: RefCell<Vec<HistoryEntry>>,
     }
@@ -210,7 +193,6 @@ mod imp {
             obj.setup_slash_shortcut();
             obj.setup_jump_bar();
             obj.setup_favorites();
-            obj.setup_notes();
             obj.setup_history();
             obj.setup_modes();
             obj.load_state();
@@ -244,10 +226,6 @@ impl LexWindow {
 
     pub fn settings(&self) -> &gio::Settings {
         self.imp().settings.get().expect("settings")
-    }
-
-    fn db_path() -> PathBuf {
-        Database::default_path()
     }
 
     // ------------------------------------------------------------------
@@ -379,18 +357,6 @@ impl LexWindow {
                 }
             })
             .build();
-        // Nur für Tests: Notiztext setzen bzw. Verlaufs-Popover öffnen.
-        let set_note = gio::ActionEntry::builder("set-note")
-            .parameter_type(Some(&String::static_variant_type()))
-            .activate(|win: &Self, _, param| {
-                if let Some(text) = param.and_then(|p| p.get::<String>()) {
-                    win.imp()
-                        .notes_view
-                        .buffer()
-                        .set_text(&text.replace("\\n", "\n"));
-                }
-            })
-            .build();
         let view_test = gio::ActionEntry::builder("view-test")
             .parameter_type(Some(&String::static_variant_type()))
             .activate(|win: &Self, _, param| {
@@ -414,13 +380,6 @@ impl LexWindow {
         let favorite = gio::ActionEntry::builder("toggle-favorite")
             .state(false.to_variant())
             .activate(|win: &Self, _, _| win.toggle_favorite())
-            .build();
-        let notes = gio::ActionEntry::builder("toggle-notes")
-            .state(false.to_variant())
-            .activate(|win: &Self, _, _| {
-                let split = &win.imp().notes_split;
-                split.set_show_sidebar(!split.shows_sidebar());
-            })
             .build();
         let clear_history = gio::ActionEntry::builder("clear-history")
             .activate(|win: &Self, _, _| win.clear_history())
@@ -477,14 +436,12 @@ impl LexWindow {
             quick_query,
             sidebar_page,
             scroll,
-            set_note,
             view_test,
             close_window,
             popup_history,
             center,
             update_all,
             favorite,
-            notes,
             clear_history,
             mode,
             cards_test,
@@ -525,7 +482,6 @@ impl LexWindow {
                 !busy && !imp.pending_updates.borrow().is_empty(),
             ),
             ("toggle-favorite", showing),
-            ("toggle-notes", laws && installed),
             ("clear-history", !imp.history.borrow().is_empty()),
         ] {
             if let Some(action) = self.lookup_action(name) {
@@ -825,51 +781,13 @@ impl LexWindow {
             return;
         }
         let inner = target.inner_target();
-        let label = target.label();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            async move {
-                let path = Self::db_path();
-                let key = law_key.clone();
-                let result = gio::spawn_blocking(move || -> Result<RefLookup, rusqlite::Error> {
-                    let db = Database::open(&path)?;
-                    let law = match &key {
-                        LawKey::Slug(slug) => db.law_by_slug(slug)?,
-                        LawKey::Abbrev(abbrev) => db.law_by_abbrev(abbrev)?,
-                    };
-                    let Some(law) = law else {
-                        return Ok(RefLookup::LawMissing);
-                    };
-                    for candidate in &candidates {
-                        if let Some(id) = db.norm_id_by_enbez(law.id, candidate)? {
-                            return Ok(RefLookup::Found(id));
-                        }
-                    }
-                    Ok(RefLookup::NormMissing)
-                })
-                .await;
-                match result {
-                    Ok(Ok(RefLookup::Found(id))) => {
-                        win.set_mode("laws");
-                        let reader = win.reader();
-                        let pane = reader.active_pane();
-                        reader.show_norm_in_pane_at(
-                            id,
-                            pane,
-                            Some(inner).filter(|t| !t.is_empty()),
-                        );
-                        win.reveal_content();
-                    }
-                    Ok(Ok(RefLookup::NormMissing)) => win.toast(
-                        &gettext("Verweis {label} wurde nicht gefunden.")
-                            .replace("{label}", &label),
-                    ),
-                    Ok(Ok(RefLookup::LawMissing)) => win.offer_law_download(&law_key),
-                    _ => log::warn!("Verweis {label} konnte nicht aufgelöst werden"),
-                }
-            }
-        ));
+        self.resolve_reference(law_key, candidates, target.label(), move |win, id| {
+            win.set_mode("laws");
+            let reader = win.reader();
+            let pane = reader.active_pane();
+            reader.show_norm_in_pane_at(id, pane, Some(inner).filter(|t| !t.is_empty()));
+            win.reveal_content();
+        });
     }
 
     // ------------------------------------------------------------------
@@ -883,7 +801,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 match gio::spawn_blocking(move || -> Result<Vec<LawInfo>, ImportError> {
                     Ok(Database::open(&path)?.laws()?)
                 })
@@ -955,7 +873,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     importer::install_law(path.clone(), &slug, |p| win.show_progress(p)).await;
                 let in_batch = win.imp().update_batch.borrow().is_some();
@@ -1100,7 +1018,7 @@ impl LexWindow {
                 let mut up_to_date = Vec::new();
                 let mut failed: Vec<(String, ImportError)> = Vec::new();
                 for law in laws {
-                    let path = Self::db_path();
+                    let path = Database::default_path();
                     let result =
                         importer::check_update(path, &law.slug, |p| win.show_progress(p)).await;
                     match result {
@@ -1459,7 +1377,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || -> Result<OutlineData, rusqlite::Error> {
                         let db = Database::open(&path)?;
@@ -1662,7 +1580,6 @@ impl LexWindow {
                         win.sync_outline(info);
                         win.record_history(info);
                     }
-                    win.sync_notes_panel(info.as_ref());
                 }
                 *imp.last_reader.borrow_mut() = current;
                 win.update_actions();
@@ -1764,7 +1681,6 @@ impl LexWindow {
                     win.sync_outline(info);
                     win.record_history(info);
                 }
-                win.sync_notes_panel(info.as_ref());
                 win.update_actions();
             }
         ));
@@ -1787,7 +1703,7 @@ impl LexWindow {
             return;
         };
         let law_key = match &target.law {
-            LawRef::Same => LawKey::Slug(info.law_slug.clone()),
+            LawRef::Same => LawKey::Slug(info.law_slug),
             LawRef::Abbrev(a) => LawKey::Abbrev(a.clone()),
             LawRef::Unknown => return,
         };
@@ -1805,12 +1721,35 @@ impl LexWindow {
             return;
         }
         let current_norm = info.norm.id;
-        let label = target.label();
+        self.resolve_reference(law_key, candidates, target.label(), move |win, id| {
+            let reader = win.reader();
+            let jump = Some(inner).filter(|t| !t.is_empty());
+            if other_pane {
+                reader.show_in_other_pane_at(id, jump);
+            } else if id == current_norm
+                && jump
+                    .as_ref()
+                    .is_some_and(|t| reader.jump_within(pane, id, t))
+            {
+                // Dieselbe Norm: nur zur Stelle scrollen, nichts neu laden.
+            } else {
+                reader.show_norm_in_pane_at(id, pane, jump);
+            }
+        });
+    }
+
+    fn resolve_reference(
+        &self,
+        law_key: LawKey,
+        candidates: Vec<String>,
+        label: String,
+        on_found: impl FnOnce(&Self, i64) + 'static,
+    ) {
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let key = law_key.clone();
                 let result = gio::spawn_blocking(move || -> Result<RefLookup, rusqlite::Error> {
                     let db = Database::open(&path)?;
@@ -1830,21 +1769,7 @@ impl LexWindow {
                 })
                 .await;
                 match result {
-                    Ok(Ok(RefLookup::Found(id))) => {
-                        let reader = win.reader();
-                        let jump = Some(inner.clone()).filter(|t| !t.is_empty());
-                        if other_pane {
-                            reader.show_in_other_pane_at(id, jump);
-                        } else if id == current_norm
-                            && jump
-                                .as_ref()
-                                .is_some_and(|t| reader.jump_within(pane, id, t))
-                        {
-                            // Dieselbe Norm: nur zur Stelle scrollen, nichts neu laden.
-                        } else {
-                            reader.show_norm_in_pane_at(id, pane, jump);
-                        }
-                    }
+                    Ok(Ok(RefLookup::Found(id))) => on_found(&win, id),
                     Ok(Ok(RefLookup::NormMissing)) => win.toast(
                         &gettext("Verweis {label} wurde nicht gefunden.")
                             .replace("{label}", &label),
@@ -1893,7 +1818,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let job = event.clone();
                 let result =
                     gio::spawn_blocking(move || -> Result<AnnotationEvent, rusqlite::Error> {
@@ -2040,164 +1965,13 @@ impl LexWindow {
         }
     }
 
-    /// Vor dem Beenden: Tabs, Verlauf und eine offene Notiz sichern.
+    /// Vor dem Beenden: Tabs, Verlauf und Inline-Notizen sichern.
     pub fn save_state_before_quit(&self) {
-        self.flush_note();
         for reader in self.readers() {
             reader.flush_note_edits();
         }
         self.save_history();
         self.save_reader_state();
-    }
-
-    // ------------------------------------------------------------------
-    // Notizen (Schema) zur Norm
-    // ------------------------------------------------------------------
-
-    fn setup_notes(&self) {
-        let imp = self.imp();
-        imp.notes_view.buffer().connect_changed(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            move |_| {
-                let imp = win.imp();
-                if imp.note_loading.get() {
-                    return;
-                }
-                imp.note_dirty.set(true);
-                if let Some(id) = imp.note_timer.borrow_mut().take() {
-                    id.remove();
-                }
-                let id = glib::timeout_add_local_once(
-                    std::time::Duration::from_millis(NOTE_SAVE_DELAY_MS),
-                    glib::clone!(
-                        #[weak]
-                        win,
-                        move || {
-                            win.imp().note_timer.borrow_mut().take();
-                            win.flush_note();
-                        }
-                    ),
-                );
-                *imp.note_timer.borrow_mut() = Some(id);
-            }
-        ));
-        imp.notes_split.connect_show_sidebar_notify(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            move |split| {
-                let shown = split.shows_sidebar();
-                if let Some(action) = win
-                    .lookup_action("toggle-notes")
-                    .and_downcast::<gio::SimpleAction>()
-                {
-                    action.set_state(&shown.to_variant());
-                }
-                if shown {
-                    let info = win.reader().active_info();
-                    win.sync_notes_panel(info.as_ref());
-                    win.imp().notes_view.grab_focus();
-                } else {
-                    win.flush_note();
-                }
-            }
-        ));
-    }
-
-    /// Lädt die Notiz der aktiven Norm ins Panel (nur bei Wechsel der Norm).
-    fn sync_notes_panel(&self, info: Option<&PaneInfo>) {
-        let imp = self.imp();
-        let target = info.and_then(|p| {
-            p.norm
-                .enbez
-                .clone()
-                .map(|e| (p.law_slug.clone(), e, p.norm.law_id))
-        });
-        if *imp.note_target.borrow() == target {
-            return;
-        }
-        self.flush_note();
-        *imp.note_target.borrow_mut() = target.clone();
-        let Some((slug, enbez, _)) = target else {
-            imp.notes_title.set_subtitle("");
-            self.set_note_text("");
-            imp.notes_view.set_sensitive(false);
-            return;
-        };
-        imp.notes_view.set_sensitive(true);
-        imp.notes_title.set_subtitle(&format!(
-            "{enbez} {}",
-            info.map(|p| p.law_abbrev.as_str()).unwrap_or("")
-        ));
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            async move {
-                let path = Self::db_path();
-                let (lookup_slug, lookup_enbez) = (slug.clone(), enbez.clone());
-                let result = gio::spawn_blocking(move || {
-                    Database::open(&path)?.norm_note(&lookup_slug, &lookup_enbez)
-                })
-                .await;
-                let still_current = win
-                    .imp()
-                    .note_target
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|(s, e, _)| *s == slug && *e == enbez);
-                if !still_current {
-                    return;
-                }
-                let text = match result {
-                    Ok(Ok(Some(a))) => a.note.unwrap_or_default(),
-                    _ => String::new(),
-                };
-                win.set_note_text(&text);
-            }
-        ));
-    }
-
-    fn set_note_text(&self, text: &str) {
-        let imp = self.imp();
-        imp.note_loading.set(true);
-        imp.notes_view.buffer().set_text(text);
-        imp.note_loading.set(false);
-        imp.note_dirty.set(false);
-    }
-
-    /// Speichert eine geänderte Notiz sofort und aktualisiert die Anzeige
-    /// in allen Tabs.
-    fn flush_note(&self) {
-        let imp = self.imp();
-        if let Some(id) = imp.note_timer.borrow_mut().take() {
-            id.remove();
-        }
-        if !imp.note_dirty.get() {
-            return;
-        }
-        imp.note_dirty.set(false);
-        let Some((slug, enbez, law_id)) = imp.note_target.borrow().clone() else {
-            return;
-        };
-        let buffer = imp.notes_view.buffer();
-        let text = buffer
-            .text(&buffer.start_iter(), &buffer.end_iter(), false)
-            .to_string();
-        // Kurzer synchroner Schreibzugriff, damit die Reihenfolge der
-        // Speichervorgänge sicher ist (auch beim Beenden).
-        match Database::open(&Self::db_path()).and_then(|db| db.set_norm_note(&slug, &enbez, &text))
-        {
-            Ok(()) => {
-                let shown = (!text.trim().is_empty()).then_some(text.trim_end());
-                for reader in self.readers() {
-                    reader.set_note(law_id, &enbez, shown);
-                }
-            }
-            Err(err) => self.toast_error(
-                &gettext("Notiz konnte nicht gespeichert werden"),
-                &ImportError::Db(err),
-            ),
-        }
     }
 
     fn update_header(&self) {
@@ -2223,7 +1997,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || Database::open(&path)?.first_norm_id(law_id)).await;
                 if let Ok(Ok(Some(id))) = result {
@@ -2242,7 +2016,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = query.clone();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.quick_search(&lookup, preferred, 1)
@@ -2280,7 +2054,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
                         Database::open(&path)?.neighbor_norm(current, direction)
@@ -2320,7 +2094,7 @@ impl LexWindow {
             .collect();
         for (reader, pane, enbez) in showing {
             glib::spawn_future_local(async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = enbez.clone();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.norm_id_by_enbez(law_id, &lookup)
@@ -2386,14 +2160,12 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
-                let result =
-                    gio::spawn_blocking(move || Database::open(&path)?.all_annotations()).await;
-                if let Ok(Ok(all)) = result {
-                    let favorites = all
-                        .into_iter()
-                        .filter(|a| a.kind == AnnotationKind::Bookmark)
-                        .collect();
+                let path = Database::default_path();
+                let result = gio::spawn_blocking(move || {
+                    Database::open(&path)?.annotations_by_kind(Some(AnnotationKind::Bookmark))
+                })
+                .await;
+                if let Ok(Ok(favorites)) = result {
                     win.set_favorites(favorites);
                 }
             }
@@ -2471,7 +2243,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.insert_annotation(&annotation)
                 })
@@ -2493,7 +2265,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || Database::open(&path)?.delete_annotation(id)).await;
                 match result {
@@ -2516,7 +2288,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = enbez.clone();
                 let result =
                     gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
@@ -2639,7 +2411,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let tabs = state.tabs.clone();
                 let resolved = gio::spawn_blocking(
                     move || -> Result<Vec<Vec<Option<i64>>>, rusqlite::Error> {

@@ -974,11 +974,6 @@ pub fn normalize_ws(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-#[allow(dead_code)]
-pub fn spans_to_text(spans: &[Span]) -> String {
-    spans_text(spans)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
