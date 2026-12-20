@@ -15,7 +15,51 @@ use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{glib, CompositeTemplate};
 
-use crate::importer::SOURCES;
+use crate::importer::{SourceFormat, SOURCES};
+
+mod row {
+    use super::*;
+    #[derive(Default, CompositeTemplate)]
+    #[template(resource = "/org/gnomelex/Gesetze/ui/download_row.ui")]
+    pub struct LexDownloadRow {
+        #[template_child]
+        pub download: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub emblem: TemplateChild<gtk::Image>,
+    }
+    #[glib::object_subclass]
+    impl ObjectSubclass for LexDownloadRow {
+        const NAME: &'static str = "LexDownloadRow";
+        type Type = super::LexDownloadRow;
+        type ParentType = adw::ActionRow;
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+        }
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+    impl ObjectImpl for LexDownloadRow {}
+    impl WidgetImpl for LexDownloadRow {}
+    impl ListBoxRowImpl for LexDownloadRow {}
+    impl PreferencesRowImpl for LexDownloadRow {}
+    impl ActionRowImpl for LexDownloadRow {}
+}
+glib::wrapper! {
+ pub struct LexDownloadRow(ObjectSubclass<row::LexDownloadRow>)
+ @extends gtk::Widget,gtk::ListBoxRow,adw::PreferencesRow,adw::ActionRow,
+ @implements gtk::Accessible,gtk::Buildable,gtk::ConstraintTarget,gtk::Actionable;
+}
+enum Group {
+    Installed(adw::PreferencesGroup),
+    Available(adw::ExpanderRow),
+}
+struct Entry {
+    group: Group,
+    row: LexDownloadRow,
+    keywords: String,
+}
+
 use crate::model::LawInfo;
 
 /// Ein installiertes Gesetz, für das auf dem Server eine neue Fassung liegt.
@@ -53,8 +97,28 @@ mod imp {
         pub installed_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub available_group: TemplateChild<adw::PreferencesGroup>,
-        /// Eingefügte Zeilen, damit `refresh` sie wieder entfernen kann.
-        pub rows: RefCell<Vec<(adw::PreferencesGroup, adw::ActionRow)>>,
+        #[template_child]
+        pub de_group: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub by_group: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub bb_group: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub nw_group: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub sn_group: TemplateChild<adw::ExpanderRow>,
+        #[template_child]
+        pub search: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub by_emblem: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub bb_emblem: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub nw_emblem: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub sn_emblem: TemplateChild<gtk::Image>,
+
+        pub(super) rows: RefCell<Vec<Entry>>,
     }
 
     #[glib::object_subclass]
@@ -91,15 +155,75 @@ impl Default for LexDownloadCenter {
 
 impl LexDownloadCenter {
     pub fn new() -> Self {
-        glib::Object::new()
+        let dialog: Self = glib::Object::new();
+        let imp = dialog.imp();
+        for (code, group, image) in [
+            ("BY", &imp.by_group, &imp.by_emblem),
+            ("BB", &imp.bb_group, &imp.bb_emblem),
+            ("NW", &imp.nw_group, &imp.nw_emblem),
+            ("SN", &imp.sn_group, &imp.sn_emblem),
+        ] {
+            if !set_emblem(image, code) {
+                group.remove(&**image);
+            }
+        }
+
+        dialog.imp().search.connect_search_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| dialog.filter()
+        ));
+        dialog
+    }
+    fn regions(&self) -> [(&'static str, &adw::ExpanderRow); 5] {
+        let imp = self.imp();
+        [
+            ("DE", &imp.de_group),
+            ("BY", &imp.by_group),
+            ("BB", &imp.bb_group),
+            ("NW", &imp.nw_group),
+            ("SN", &imp.sn_group),
+        ]
+    }
+    fn filter(&self) {
+        let imp = self.imp();
+        let query = imp.search.text().trim().to_lowercase();
+        let rows = imp.rows.borrow();
+        for e in rows.iter() {
+            e.row.set_visible(
+                query
+                    .split_whitespace()
+                    .all(|word| e.keywords.contains(word)),
+            );
+        }
+        for group in [&*imp.updates_group, &*imp.installed_group] {
+            group.set_visible(rows.iter().any(|e| {
+                matches!(&e.group, Group::Installed(g) if g == group) && e.row.get_visible()
+            }));
+        }
+        let mut available = false;
+        for (_, region) in self.regions() {
+            let show = rows.iter().any(|e| {
+                matches!(&e.group, Group::Available(g) if g == region) && e.row.get_visible()
+            });
+            region.set_visible(show);
+            if !query.is_empty() {
+                region.set_expanded(show);
+            }
+            available |= show;
+        }
+        imp.available_group.set_visible(available);
     }
 
     /// Baut die Zeilen anhand der installierten Gesetze und der
     /// ausstehenden neuen Fassungen neu auf.
     pub fn refresh(&self, laws: &[LawInfo], pending: &[PendingUpdate]) {
         let imp = self.imp();
-        for (group, row) in imp.rows.borrow_mut().drain(..) {
-            group.remove(&row);
+        for Entry { group, row, .. } in imp.rows.borrow_mut().drain(..) {
+            match group {
+                Group::Installed(g) => g.remove(&row),
+                Group::Available(g) => g.remove(&row),
+            }
         }
         let mut rows = Vec::new();
         for source in SOURCES {
@@ -118,39 +242,80 @@ impl LexDownloadCenter {
                     gettext("Herunterladen"),
                 ),
             };
-            let button = gtk::Button::builder()
-                .label(button_label)
-                .valign(gtk::Align::Center)
-                .action_name("win.download")
-                .tooltip_text(
-                    gettext("{abbrev} von gesetze-im-internet.de laden")
-                        .replace("{abbrev}", source.abbrev),
-                )
-                .build();
+            let Some((_, region)) = self
+                .regions()
+                .into_iter()
+                .find(|(code, _)| *code == source.jurisdiction)
+            else {
+                continue;
+            };
+            let row: LexDownloadRow = glib::Object::new();
+            let button = &row.imp().download;
+            button.set_label(&button_label);
             button.set_action_target_value(Some(&source.slug.to_variant()));
+            let origin = match source.format {
+                SourceFormat::FederalXmlZip => "gesetze-im-internet.de",
+                SourceFormat::StateMarkdown { portal, .. } => portal,
+            };
+            button.set_tooltip_text(Some(
+                &gettext("{abbrev} herunterladen · Textquelle: {source}")
+                    .replace("{abbrev}", source.abbrev)
+                    .replace("{source}", origin),
+            ));
             if installed.is_none() || update.is_some() {
                 button.add_css_class("suggested-action");
             }
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(source.name))
-                .subtitle(glib::markup_escape_text(&subtitle))
-                .build();
-            row.add_suffix(&button);
-            let group = if update.is_some() {
-                &*imp.updates_group
-            } else if installed.is_some() {
-                &*imp.installed_group
+            row.set_title(&glib::markup_escape_text(source.name));
+            let subtitle = if installed.is_some() {
+                format!("{subtitle} · {}", region.title())
             } else {
-                &*imp.available_group
+                subtitle
             };
-            group.add(&row);
-            rows.push((group.clone(), row));
+            row.set_subtitle(&glib::markup_escape_text(&subtitle));
+            if installed.is_none() || !set_emblem(&row.imp().emblem, source.jurisdiction) {
+                row.remove(&*row.imp().emblem);
+            }
+            let group = if installed.is_some() {
+                let group = if update.is_some() {
+                    &*imp.updates_group
+                } else {
+                    &*imp.installed_group
+                };
+
+                group.add(&row);
+                Group::Installed(group.clone())
+            } else {
+                region.add_row(&row);
+                Group::Available(region.clone())
+            };
+            let keywords = format!(
+                "{} {} {} {}",
+                source.name,
+                source.abbrev,
+                source.jurisdiction,
+                region.title()
+            )
+            .to_lowercase();
+            rows.push(Entry {
+                group,
+                row,
+                keywords,
+            });
         }
-        let has_rows = |group: &adw::PreferencesGroup| rows.iter().any(|(g, _)| g == group);
-        imp.updates_group.set_visible(has_rows(&imp.updates_group));
-        imp.installed_group
-            .set_visible(has_rows(&imp.installed_group));
         *imp.rows.borrow_mut() = rows;
+        self.filter();
+    }
+}
+
+// Nur für die Verwendung freigegebene amtliche SVGs ins GResource aufnehmen.
+fn set_emblem(image: &gtk::Image, code: &str) -> bool {
+    let path = format!("/org/gnomelex/Gesetze/emblems/{code}.svg");
+    if gtk::gio::resources_get_info(&path, gtk::gio::ResourceLookupFlags::NONE).is_ok() {
+        image.set_resource(Some(&path));
+        image.set_visible(true);
+        true
+    } else {
+        false
     }
 }
 
@@ -177,6 +342,37 @@ fn format_iso_date(date: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Benötigt eine grafische Sitzung"]
+    fn download_dialog() {
+        adw::init().unwrap();
+        gtk::gio::resources_register_include!("gesetze.gresource").unwrap();
+        let dialog = LexDownloadCenter::new();
+        dialog.refresh(&[], &[]);
+        let imp = dialog.imp();
+        assert_eq!(imp.rows.borrow().len(), SOURCES.len());
+        imp.search.set_text("BauO NRW");
+        dialog.filter();
+        assert!(imp.nw_group.is_expanded());
+        assert_eq!(
+            imp.rows
+                .borrow()
+                .iter()
+                .filter(|e| e.row.get_visible())
+                .count(),
+            1
+        );
+        dialog.refresh(
+            &[LawInfo {
+                slug: "nw-32203".into(),
+                ..Default::default()
+            }],
+            &[],
+        );
+        assert!(imp.installed_group.get_visible());
+        assert!(!imp.nw_group.get_visible());
+    }
 
     #[test]
     fn subtitle_lists_abbrev_stand_and_date() {
