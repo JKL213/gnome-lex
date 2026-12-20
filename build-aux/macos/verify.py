@@ -42,6 +42,8 @@ def verify(contents):
         if not line.startswith("dyld"):
             print(line)
     result.check_returncode()
+    if "database is locked" in result.stderr:
+        raise RuntimeError("Datenbank beim Erststart gesperrt")
     expected = "GESETZE_READY org.gnomelex.Gesetze.Devel "
     if not any(line.startswith(expected) and line.endswith(os.getenv("GITHUB_SHA", "")[:7])
                for line in result.stdout.splitlines()):

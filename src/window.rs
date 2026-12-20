@@ -793,7 +793,6 @@ impl LexWindow {
                 ));
             }
         ));
-        imp.flashcards.refresh();
         if self.settings().string("mode") == "cards" {
             self.set_mode("cards");
         }
@@ -901,6 +900,9 @@ impl LexWindow {
                         &ImportError::Cancelled,
                     ),
                 }
+                // Erst nach dem ersten Öffnen der Datenbank parallel lesen.
+                // Sonst konkurrieren beide Ansichten beim Einrichten von WAL.
+                win.imp().flashcards.refresh();
                 win.show_state();
                 win.load_favorites();
                 if !win.imp().laws.borrow().is_empty() {
