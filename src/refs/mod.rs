@@ -508,7 +508,7 @@ impl CharOffsets {
 
 /// Stelle innerhalb einer Norm, zu der ein Verweis führt: Absatz, Satz
 /// und/oder Nummer. Leer, wenn der Verweis nur die Norm nennt.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct JumpTarget {
     pub paragraph: Option<String>,
     pub sentence: Option<String>,

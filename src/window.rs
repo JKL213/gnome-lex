@@ -13,12 +13,14 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::{gdk, gio, glib, CompositeTemplate};
+use serde_json::{json, Value};
 
 use crate::db::Database;
 use crate::importer::SOURCES;
 use crate::importer::{self, ImportError, ImportReport, Progress, UpdateCheck};
 use crate::model::{Annotation, AnnotationKind, LawInfo, NormInfo, UnitInfo};
-use crate::refs::{LawRef, NormRef};
+use crate::refs::{JumpTarget, LawRef, NormRef};
+use crate::remote::{OpenIn, Request};
 use crate::settings;
 use crate::widgets::download_center::PendingUpdate;
 use crate::widgets::{
@@ -141,6 +143,10 @@ mod imp {
         pub update_batch: RefCell<Option<UpdateBatch>>,
         /// Geöffnetes Download-Center, um es nach Importen zu aktualisieren.
         pub download_center: RefCell<Option<glib::WeakRef<LexDownloadCenter>>>,
+        /// Gesetze und Tabs sind nach dem Start gelesen (für [`Request`]).
+        pub loaded: Cell<bool>,
+        /// Seit dem Start wurde mindestens eine Norm angezeigt.
+        pub restored: Cell<bool>,
         /// Verlauf der gelesenen Normen, neueste zuletzt.
         pub history: RefCell<Vec<HistoryEntry>>,
     }
@@ -824,6 +830,7 @@ impl LexWindow {
                 if !win.imp().laws.borrow().is_empty() {
                     win.restore_reader_state();
                 }
+                win.imp().loaded.set(true);
                 if win.should_check_updates_on_start() {
                     log::info!("Automatische Aktualisierungsprüfung beim Start");
                     win.start_update_check(false);
@@ -1585,13 +1592,17 @@ impl LexWindow {
                 win.update_actions();
             }
         ));
-        // Ohne Tabs bliebe die Inhaltsseite leer: neuen Tab mit erster Norm.
+        // Ohne Tabs bliebe die Inhaltsseite leer: neuer Tab mit erster Norm.
+        // Den Tab hat dann meist schon der Auswahlwechsel angelegt
+        // (`reader()`), aber noch ohne Norm.
         imp.tab_view.connect_page_detached(glib::clone!(
             #[weak(rename_to = win)]
             self,
             move |view, _, _| {
-                if view.n_pages() == 0 && !win.imp().laws.borrow().is_empty() {
-                    win.new_tab();
+                if view.n_pages() <= 1
+                    && !win.imp().laws.borrow().is_empty()
+                    && win.reader().active_norm_id().is_none()
+                {
                     win.open_first_norm();
                 }
                 win.update_actions();
@@ -1672,6 +1683,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             move |reader, _| {
+                win.imp().restored.set(true);
                 if !win.is_current(reader) {
                     return;
                 }
@@ -1858,6 +1870,272 @@ impl LexWindow {
                 }
             }
         ));
+    }
+
+    // ------------------------------------------------------------------
+    // Fernsteuerung durch den MCP-Server
+    // ------------------------------------------------------------------
+
+    /// Führt eine Anfrage aus und antwortet mit dem Zustand der Tabs.
+    pub async fn handle_remote(&self, request: Request) -> Result<Value, String> {
+        // Nach einem Kaltstart erst die gemerkten Tabs laden lassen, sonst
+        // überschreiben sie die gerade geöffnete Norm.
+        let settled = self
+            .wait_until(|win| {
+                let imp = win.imp();
+                imp.loaded.get()
+                    && !imp.busy.get()
+                    && (imp.restored.get() || imp.laws.borrow().is_empty())
+            })
+            .await;
+        if !settled {
+            return Err("Die Anwendung ist gerade beschäftigt (z. B. mit einem Download).".into());
+        }
+        match request {
+            Request::Open {
+                law,
+                norm,
+                target,
+                open_in,
+            } => self.remote_open(law, norm, target, open_in).await?,
+            Request::Close { law, norm } => {
+                let (closed, loading) = self.remote_close(law.as_deref(), norm.as_deref());
+                // Der letzte geschlossene Tab wird durch einen neuen ersetzt; in
+                // geteilten Tabs rückt die verbleibende Norm erst nach links.
+                self.wait_until(|win| {
+                    win.reader().active_norm_id().is_some()
+                        && loading
+                            .iter()
+                            .all(|(reader, id)| reader.active_norm_id() == Some(*id))
+                })
+                .await;
+                let mut state = self.remote_state();
+                state["closed"] = closed.into();
+                return Ok(state);
+            }
+            Request::State => {}
+            Request::Study { deck_id, browse } => {
+                self.set_mode("cards");
+                // Ein eben angelegter Stapel erscheint erst nach dem Neuladen.
+                if !self
+                    .wait_until(|win| win.imp().flashcards.open_deck(deck_id, browse))
+                    .await
+                {
+                    return Err("Der Kartenstapel wurde nicht gefunden.".into());
+                }
+                self.present();
+            }
+            Request::Quit => {
+                // Erst antworten, dann schließen: Mit dem Fenster endet die App.
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move || win.close()
+                ));
+                return Ok(json!({ "running": false }));
+            }
+            Request::AnnotationChanged { annotation } => {
+                let law_id = self
+                    .imp()
+                    .laws
+                    .borrow()
+                    .iter()
+                    .find(|l| l.slug == annotation.law)
+                    .map(|l| l.id);
+                if let Some(law_id) = law_id {
+                    for reader in self.readers() {
+                        reader.apply_annotation(law_id, &annotation);
+                    }
+                }
+            }
+            Request::AnnotationDeleted { id } => {
+                for reader in self.readers() {
+                    reader.remove_annotation(id);
+                }
+            }
+            Request::LawImported { slug } => self.remote_law_imported(&slug).await?,
+            Request::CardsChanged => self.imp().flashcards.refresh(),
+        }
+        Ok(self.remote_state())
+    }
+
+    /// Wartet bis zu zehn Sekunden, ohne die Oberfläche zu blockieren.
+    async fn wait_until(&self, condition: impl Fn(&Self) -> bool) -> bool {
+        for _ in 0..200 {
+            if condition(self) {
+                return true;
+            }
+            glib::timeout_future(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    async fn remote_open(
+        &self,
+        law: String,
+        norm: String,
+        target: JumpTarget,
+        open_in: OpenIn,
+    ) -> Result<(), String> {
+        let path = Database::default_path();
+        let (slug, enbez) = (law.clone(), norm.clone());
+        let id = gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
+            let db = Database::open(&path)?;
+            match db.law_by_slug(&slug)? {
+                Some(law) => db.norm_id_by_enbez(law.id, &enbez),
+                None => Ok(None),
+            }
+        })
+        .await
+        .map_err(|_| "Die Suche nach der Norm wurde abgebrochen.".to_owned())?
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Norm {norm} ({law}) wurde nicht gefunden."))?;
+        self.set_mode("laws");
+        let target = Some(target).filter(|t| !t.is_empty());
+        let shown = |reader: &LexReader| {
+            (0..=1u32).find(|pane| reader.pane_info(*pane).is_some_and(|p| p.norm.id == id))
+        };
+        match open_in {
+            OpenIn::Tab => {
+                let open = self
+                    .readers()
+                    .into_iter()
+                    .find_map(|r| shown(&r).map(|pane| (r, pane)));
+                let (reader, pane) = match open {
+                    Some((reader, pane)) => {
+                        if let Some(page) = self.page_of(&reader) {
+                            self.imp().tab_view.set_selected_page(&page);
+                        }
+                        reader.set_active_pane(pane);
+                        (reader, pane)
+                    }
+                    None => (self.new_tab(), 0),
+                };
+                reader.show_norm_in_pane_at(id, pane, target);
+            }
+            OpenIn::Current => {
+                let reader = self.reader();
+                reader.show_norm_in_pane_at(id, reader.active_pane(), target);
+            }
+            OpenIn::Split => self.reader().show_in_other_pane_at(id, target),
+        }
+        self.reveal_content();
+        self.present();
+        if self
+            .wait_until(|win| win.reader().active_norm_id() == Some(id))
+            .await
+        {
+            Ok(())
+        } else {
+            Err(format!("Norm {norm} konnte nicht angezeigt werden."))
+        }
+    }
+
+    /// Schließt passende Ansichten und liefert ihre Titel. In einem
+    /// geteilten Tab bleibt die nicht betroffene Ansicht stehen; muss sie
+    /// dafür neu geladen werden, steht sie mit ihrer Norm im zweiten Wert.
+    fn remote_close(
+        &self,
+        law: Option<&str>,
+        norm: Option<&str>,
+    ) -> (Vec<String>, Vec<(LexReader, i64)>) {
+        let mut closed = Vec::new();
+        let mut loading = Vec::new();
+        let view = &self.imp().tab_view;
+        let title = |p: &PaneInfo| {
+            format!(
+                "{} {}",
+                p.norm.enbez.as_deref().unwrap_or_default(),
+                p.law_abbrev
+            )
+        };
+        let Some(law) = law else {
+            let reader = self.reader();
+            let panes = [reader.pane_info(0), reader.pane_info(1)];
+            closed.extend(panes.iter().flatten().map(title));
+            self.close_current_tab();
+            return (closed, loading);
+        };
+        let matches = |p: &PaneInfo| {
+            p.law_slug == law && norm.is_none_or(|n| p.norm.enbez.as_deref() == Some(n))
+        };
+        for reader in self.readers() {
+            let panes = [reader.pane_info(0), reader.pane_info(1)];
+            let hits: Vec<bool> = panes
+                .iter()
+                .map(|p| p.as_ref().is_some_and(matches))
+                .collect();
+            closed.extend(panes.iter().flatten().filter(|p| matches(p)).map(title));
+            match (&panes, hits.as_slice()) {
+                (_, [false, false]) => {}
+                ([Some(_), Some(_)], [false, true]) => reader.set_split(false),
+                ([Some(_), Some(remaining)], [true, false]) => {
+                    let id = remaining.norm.id;
+                    reader.set_split(false);
+                    reader.show_norm_in_pane(id, 0);
+                    loading.push((reader, id));
+                }
+                _ => {
+                    if let Some(page) = self.page_of(&reader) {
+                        view.close_page(&page);
+                    }
+                }
+            }
+        }
+        (closed, loading)
+    }
+
+    /// Ein anderer Prozess hat ein Gesetz importiert: wie nach einem
+    /// eigenen Import Gesetzesliste, Gliederung und Ansichten nachladen.
+    async fn remote_law_imported(&self, slug: &str) -> Result<(), String> {
+        let path = Database::default_path();
+        let laws = gio::spawn_blocking(move || Database::open(&path)?.laws())
+            .await
+            .map_err(|_| "Das Lesen der Gesetze wurde abgebrochen.".to_owned())?
+            .map_err(|e| e.to_string())?;
+        let law_id = laws.iter().find(|l| l.slug == slug).map(|l| l.id);
+        let toast_visible = self.imp().update_toast.borrow().is_some();
+        self.remove_pending_update(slug);
+        self.set_laws(laws);
+        self.show_state();
+        if toast_visible {
+            // Die Meldung nennt sonst weiterhin das eben aktualisierte Gesetz.
+            self.show_update_toast();
+        }
+        if let Some(law_id) = law_id {
+            self.reload_after_import(slug, law_id);
+        }
+        Ok(())
+    }
+
+    fn remote_state(&self) -> Value {
+        let current = self.reader();
+        let tabs: Vec<Value> = self
+            .readers()
+            .iter()
+            .map(|reader| {
+                let panes: Vec<Value> = (0..=1u32)
+                    .filter_map(|pane| {
+                        let info = reader.pane_info(pane)?;
+                        Some(json!({
+                            "citation": format!(
+                                "{} {}",
+                                info.norm.enbez.as_deref().unwrap_or_default(),
+                                info.law_abbrev
+                            ),
+                            "title": info.norm.titel,
+                            "active": pane == reader.active_pane(),
+                        }))
+                    })
+                    .collect();
+                json!({ "active": *reader == current, "views": panes })
+            })
+            .collect();
+        json!({
+            "running": true,
+            "mode": if self.cards_mode() { "cards" } else { "laws" },
+            "tabs": tabs,
+        })
     }
 
     // ------------------------------------------------------------------

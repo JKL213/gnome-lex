@@ -420,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "gesetze"
-version = "0.1.0-dev"
+version = "0.2.0-dev"
 dependencies = [
  "chrono",
  "env_logger",

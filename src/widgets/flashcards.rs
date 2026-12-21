@@ -504,6 +504,21 @@ impl LexFlashcards {
         tile.upcast()
     }
 
+    /// Öffnet einen Stapel zum Lernen oder Durchblättern; `false`, wenn die
+    /// Übersicht ihn (noch) nicht kennt.
+    pub fn open_deck(&self, deck_id: i64, browse: bool) -> bool {
+        let known = self.deck_by_id(deck_id).is_some();
+        if known {
+            let mode = if browse {
+                SessionMode::Browse
+            } else {
+                SessionMode::Learn
+            };
+            self.start_session(deck_id, mode);
+        }
+        known
+    }
+
     fn deck_by_id(&self, id: i64) -> Option<DeckInfo> {
         self.imp()
             .decks

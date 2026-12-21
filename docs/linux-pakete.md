@@ -15,7 +15,9 @@ im GitHub-Pre-release. Ein Push auf `main` allein erstellt kein Release.
 Die nativen Pakete sind unsigniert. Nach dem Download im entsprechenden
 Verzeichnis mit `sudo dnf install ./gesetze-*.rpm` oder
 `sudo apt install ./gesetze_*.deb` installieren. Dabei sollte jeweils
-nur eine passende Paketdatei im Verzeichnis liegen.
+nur eine passende Paketdatei im Verzeichnis liegen. Nach der Installation steht
+mit `gesetze mcp` auch der lokale MCP-Server für KI-Agenten bereit (siehe
+[MCP.md](MCP.md)).
 
 ## RPM und DEB lokal bauen
 

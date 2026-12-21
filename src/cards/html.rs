@@ -76,6 +76,36 @@ pub fn strip_tags(html: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Kartentext mit Zeilenumbrüchen und `**fett**`, also in der Schreibweise,
+/// in der Agenten Karten anlegen und ändern. Bilder erscheinen als „[Bild]“.
+pub fn plain_text(html: &str) -> String {
+    let mut out = String::new();
+    for token in tokenize(html) {
+        match token {
+            Token::Text(t) => {
+                for c in decode_entities(t).chars() {
+                    if !c.is_whitespace() {
+                        out.push(c);
+                    } else if !out.ends_with([' ', '\n']) {
+                        out.push(' ');
+                    }
+                }
+            }
+            Token::Open { name, .. } | Token::Close(name) => match name.as_str() {
+                "br" => out.push('\n'),
+                "b" | "strong" => out.push_str("**"),
+                "img" => out.push_str("[Bild]"),
+                "td" | "th" if !out.ends_with([' ', '\n']) => out.push(' '),
+                "hr" => out.push('\n'),
+                name if BLOCK_ELEMENTS.contains(&name) && !out.ends_with('\n') => out.push('\n'),
+                _ => {}
+            },
+        }
+    }
+    let lines: Vec<&str> = out.split('\n').map(str::trim).collect();
+    lines.join("\n").replace("****", "").trim().to_owned()
+}
+
 /// Dateinamen aller eingebundenen Bilder (ohne Netzadressen).
 pub fn image_sources(html: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -1020,6 +1050,18 @@ mod tests {
             ["€ 1 &amp; &lt;Tag&gt; „Zitat“ A\u{a0}B"]
         );
         assert_eq!(strip_tags("<b>A</b><br>B &amp; C"), "A B & C");
+    }
+
+    #[test]
+    fn plain_text_keeps_breaks_and_bold() {
+        assert_eq!(
+            plain_text("1. <b>A</b><br>2. B &lt; C<br><br>D"),
+            "1. **A**\n2. B < C\n\nD"
+        );
+        assert_eq!(
+            plain_text("<div>A\n x</div><div>B<img src=\"a.png\"></div>"),
+            "A x\nB[Bild]"
+        );
     }
 
     #[test]

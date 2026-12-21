@@ -875,6 +875,40 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     Ergebnis in `UpdateBatch`, am Ende ein Sammel-Toast statt eines je Import.
   - Unter Broadway erscheinen `Adw.Dialog`s nur mit dauerhaft verbundenem
     Browser (`chromium-browser --headless --remote-debugging-port=… &`).
+- **MCP-Server (21.12.2026, Auftrag):** fmt, clippy `-D warnings` (`--tests`),
+  140 Tests grün; mit echter App auf eigenem Bus geprüft (Kaltstart, Tabs,
+  Teilung, Live-Notizen, `update_law` BGB/AnfG, Lernansicht, Beenden).
+  Anleitung und Werkzeugliste: `docs/MCP.md`.
+  - `gesetze mcp` (`main.rs`, vor jeder GTK-/Locale-Initialisierung) →
+    `src/mcp/`: JSON-RPC ohne zusätzliche Abhängigkeit, `citation.rs` löst
+    Zitate streng auf (nie ähnliche Treffer), `tools.rs` enthält Schema und
+    Ausführung; neue Werkzeuge in `definitions()` **und** `Tools::call`
+    eintragen (Test `definitions_match_dispatch`). stdout gehört dem
+    Protokoll. Texte des Servers sind bewusst nicht übersetzt.
+  - Der Server schreibt selbst in die Datenbank und meldet Änderungen über
+    `src/remote.rs` (D-Bus `org.gnomelex.Gesetze.Agent1`, Methode `Call` mit
+    JSON-`Request`) an `LexWindow::handle_remote`; nur Öffnen und Lernen
+    starten die App (D-Bus-Aktivierung, sonst Kindprozess).
+  - `Database::search` (FTS5 mit Ausschnitt) ist damit wieder da und für
+    Stufe 5 nutzbar. `add_cards`/`update_card`/`delete_card`: eigene Karten
+    haben `anki_id = 0` und überstehen den erneuten Paketimport.
+  - Behoben: Nach dem Schließen des letzten Tabs blieb ein leerer Tab, weil
+    `reader()` ihn schon beim Auswahlwechsel anlegt.
+  - Testtipp: Broadway friert oft ein. Zuverlässiger: `kwin_wayland --virtual
+    --socket x` in `dbus-run-session`, darin `Xwayland :19`, App mit
+    `GDK_BACKEND=x11`, Fotos mit `import -display :19 -window root`.
+  - Nach einem ausgiebigen Praxistest behoben (22.12.2026, 145 Tests grün):
+    Gesetze, die ihre Paragraphen je Artikel neu zählen (EGBGB), bekommen
+    Bezeichnungen wie „Art 229 § 6“ (`qualify_sections` in `db/mod.rs`, bei
+    jedem Import und per Schema 3 für vorhandene Datenbanken; Notizen ziehen
+    über den Wortlaut mit um). Nennt die Quelle ein unübliches Kürzel
+    („BGBEG“), gilt das aus `SOURCES` (`apply_common_abbrev`). Zitate prüfen
+    Absatz, Satz und Nummer (`check_position`); `list_flashcards` liefert
+    Umbrüche und `**fett**` (`html::plain_text`).
+  - Offen: Grafiken im Gesetzestext (Ziffern in Anlage 1 EGBGB) und Umbrüche in
+    Tabellenzellen (Anlage 2 EGBGB) gehen beim Import verloren; Verweise in
+    Aufzählungen verlieren teils ihr Gesetz („§ 492 Abs. 5“ ohne BGB); die
+    Gliederung des EGBGB zeigt „Art 229“ je Paragraph einmal.
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit
