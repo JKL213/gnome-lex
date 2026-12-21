@@ -875,6 +875,30 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     Ergebnis in `UpdateBatch`, am Ende ein Sammel-Toast statt eines je Import.
   - Unter Broadway erscheinen `Adw.Dialog`s nur mit dauerhaft verbundenem
     Browser (`chromium-browser --headless --remote-debugging-port=… &`).
+- **MCP-Server (21.12.2026, Auftrag):** fmt, clippy `-D warnings` (`--tests`),
+  140 Tests grün; mit echter App auf eigenem Bus geprüft (Kaltstart, Tabs,
+  Teilung, Live-Notizen, `update_law` BGB/AnfG, Lernansicht, Beenden).
+  Anleitung und Werkzeugliste: `docs/MCP.md`.
+  - `gesetze mcp` (`main.rs`, vor jeder GTK-/Locale-Initialisierung) →
+    `src/mcp/`: JSON-RPC ohne zusätzliche Abhängigkeit, `citation.rs` löst
+    Zitate streng auf (nie ähnliche Treffer), `tools.rs` enthält Schema und
+    Ausführung; neue Werkzeuge in `definitions()` **und** `Tools::call`
+    eintragen (Test `definitions_match_dispatch`). stdout gehört dem
+    Protokoll. Texte des Servers sind bewusst nicht übersetzt.
+  - Der Server schreibt selbst in die Datenbank und meldet Änderungen über
+    `src/remote.rs` (D-Bus `org.gnomelex.Gesetze.Agent1`, Methode `Call` mit
+    JSON-`Request`) an `LexWindow::handle_remote`; nur Öffnen und Lernen
+    starten die App (D-Bus-Aktivierung, sonst Kindprozess).
+  - `Database::search` (FTS5 mit Ausschnitt) ist damit wieder da und für
+    Stufe 5 nutzbar. `add_cards`/`update_card`/`delete_card`: eigene Karten
+    haben `anki_id = 0` und überstehen den erneuten Paketimport.
+  - Behoben: Nach dem Schließen des letzten Tabs blieb ein leerer Tab, weil
+    `reader()` ihn schon beim Auswahlwechsel anlegt.
+  - Testtipp: Broadway friert oft ein. Zuverlässiger: `kwin_wayland --virtual
+    --socket x` in `dbus-run-session`, darin `Xwayland :19`, App mit
+    `GDK_BACKEND=x11`, Fotos mit `import -display :19 -window root`.
+  - Offen: Flatpak-Paket selbst nicht gebaut, nur der D-Bus-Filter mit
+    `--own-name` in der SDK-Sandbox geprüft.
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit

@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
 
 use super::{Database, Result};
 use crate::cards::anki::AnkiCard;
@@ -96,7 +96,7 @@ impl Database {
                 "SELECT d.id, c.anki_id FROM card_decks d
                  LEFT JOIN deck_origins o ON o.deck_id = d.id
                  JOIN cards c ON c.deck_id = d.id
-                 WHERE COALESCE(o.original_name, d.name) = ?1
+                 WHERE COALESCE(o.original_name, d.name) = ?1 AND c.anki_id <> 0
                    AND (o.anki_id IS NULL OR o.anki_id = ?2)",
             )?;
             let mut rows = stmt.query(params![name, anki_id])?;
@@ -164,9 +164,10 @@ impl Database {
         };
         let due = date_key(today);
         {
-            // Erst alle Karten als „nicht mehr im Paket“ vormerken …
+            // Erst alle Karten als „nicht mehr im Paket“ vormerken; selbst
+            // angelegte Karten (ohne Paket-ID) bleiben unberührt …
             tx.execute(
-                "UPDATE cards SET position = -1 WHERE deck_id = ?1",
+                "UPDATE cards SET position = -1 WHERE deck_id = ?1 AND anki_id <> 0",
                 [deck_id],
             )?;
             let mut update = tx.prepare(
@@ -210,6 +211,73 @@ impl Database {
         )?;
         tx.commit()?;
         Ok(report)
+    }
+
+    /// Legt Karten im Stapel `name` an und erzeugt ihn bei Bedarf (`source`
+    /// und `color` gelten nur dann). Vorder- und Rückseite sind HTML. Neue
+    /// Karten stehen hinten im Stapel, in Fach 1 und sind sofort fällig.
+    /// Liefert ihre IDs.
+    pub fn add_cards(
+        &mut self,
+        name: &str,
+        source: &str,
+        color: Option<&str>,
+        cards: &[(String, String, String)],
+        today: NaiveDate,
+    ) -> Result<Vec<i64>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing: Option<i64> = tx
+            .query_row("SELECT id FROM card_decks WHERE name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let deck_id = match existing {
+            Some(id) => id,
+            None => {
+                let count: i64 =
+                    tx.query_row("SELECT COUNT(*) FROM card_decks", [], |r| r.get(0))?;
+                let color = color.unwrap_or(PAPER_COLORS[count as usize % PAPER_COLORS.len()]);
+                tx.execute(
+                    "INSERT INTO card_decks (name, source, color, imported_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![name, source, color, chrono::Local::now().to_rfc3339()],
+                )?;
+                tx.last_insert_rowid()
+            }
+        };
+        let first: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(position) + 1, 0) FROM cards WHERE deck_id = ?1",
+            [deck_id],
+            |r| r.get(0),
+        )?;
+        let mut ids = Vec::with_capacity(cards.len());
+        for (position, (front, back, tags)) in (first..).zip(cards) {
+            tx.execute(
+                "INSERT INTO cards (deck_id, position, front, back, tags, box, due)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)",
+                params![deck_id, position, front, back, tags, date_key(today)],
+            )?;
+            ids.push(tx.last_insert_rowid());
+        }
+        tx.commit()?;
+        Ok(ids)
+    }
+
+    /// Ersetzt Vorder- und/oder Rückseite; `false`, wenn die Karte fehlt.
+    pub fn update_card(&self, id: i64, front: Option<&str>, back: Option<&str>) -> Result<bool> {
+        let changed = self.conn.execute(
+            "UPDATE cards SET front = COALESCE(?2, front), back = COALESCE(?3, back)
+             WHERE id = ?1",
+            params![id, front, back],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Löscht eine Karte; `false`, wenn es sie nicht gibt.
+    pub fn delete_card(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM cards WHERE id = ?1", [id])? > 0)
     }
 
     /// Alle Stapel mit Kartenzahl, Fälligkeit und Verteilung auf die Fächer.
@@ -373,6 +441,30 @@ mod tests {
             due.iter().map(|c| c.front.as_str()).collect::<Vec<_>>(),
             ["A", "B", "C"]
         );
+    }
+
+    #[test]
+    fn added_cards_survive_a_package_import() {
+        let mut db = Database::open_in_memory().expect("Datenbank");
+        let deck = db
+            .import_deck("BGB AT", "bgb.apkg", &[anki(1, "A"), anki(2, "B")], day(1))
+            .expect("Import")
+            .deck_id;
+        let own = [("Eigene".to_owned(), "Antwort".to_owned(), String::new())];
+        let ids = db
+            .add_cards("BGB AT", "MCP", None, &own, day(1))
+            .expect("Anlegen");
+        // Das neue Paket enthält Karte B nicht mehr; nur sie entfällt.
+        let report = db
+            .import_deck("BGB AT", "bgb.apkg", &[anki(1, "A")], day(2))
+            .expect("Import");
+        assert_eq!(report.deck_id, deck);
+        assert_eq!((report.added, report.updated, report.removed), (0, 1, 1));
+        let fronts: Vec<_> = db.deck_cards(deck).expect("Karten");
+        assert_eq!(fronts.iter().filter(|c| c.id == ids[0]).count(), 1);
+        assert_eq!(fronts.len(), 2);
+        assert!(db.delete_card(ids[0]).expect("Löschen"));
+        assert!(!db.delete_card(ids[0]).expect("Löschen"));
     }
 
     #[test]

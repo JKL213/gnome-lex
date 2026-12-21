@@ -7,8 +7,10 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use serde_json::Value;
 
 use crate::config::{APP_ID, VERSION};
+use crate::remote::Request;
 use crate::widgets::{
     preferences::{apply_color_scheme, apply_reading_font},
     LexPreferences,
@@ -31,6 +33,15 @@ mod imp {
     impl ObjectImpl for LexApplication {}
 
     impl ApplicationImpl for LexApplication {
+        fn dbus_register(
+            &self,
+            connection: &gio::DBusConnection,
+            object_path: &str,
+        ) -> Result<(), glib::Error> {
+            self.parent_dbus_register(connection, object_path)?;
+            crate::remote::export(&self.obj(), connection, object_path)
+        }
+
         fn activate(&self) {
             let app = self.obj();
             if let Some(window) = app.active_window() {
@@ -75,6 +86,19 @@ impl LexApplication {
             .property("application-id", APP_ID)
             .property("flags", gio::ApplicationFlags::HANDLES_OPEN)
             .build()
+    }
+
+    /// Führt eine Anfrage des MCP-Servers aus (siehe [`crate::remote`]). Nur
+    /// das Öffnen legt bei Bedarf ein Fenster an.
+    pub async fn handle_remote(&self, request: Request) -> Result<Value, String> {
+        let opens = matches!(request, Request::Open { .. } | Request::Study { .. });
+        if opens && self.active_window().is_none() {
+            self.activate();
+        }
+        match self.active_window().and_downcast::<LexWindow>() {
+            Some(window) => window.handle_remote(request).await,
+            None => Ok(serde_json::json!({ "running": false })),
+        }
     }
 
     fn setup_actions(&self) {

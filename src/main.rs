@@ -9,8 +9,10 @@ mod config;
 mod db;
 mod hints;
 mod importer;
+mod mcp;
 mod model;
 mod refs;
+mod remote;
 mod settings;
 mod widgets;
 mod window;
@@ -24,6 +26,11 @@ use crate::config::{GETTEXT_PACKAGE, RESOURCE_PREFIX};
 
 fn main() -> glib::ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+
+    // „gesetze mcp“: Werkzeugserver für Agenten über stdin/stdout, ohne GTK.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "mcp") {
+        return mcp::run();
+    }
 
     // Gewählte Oberflächensprache (Einstellung „language“) vor der
     // Locale-Initialisierung über LANGUAGE setzen; gettext wertet die

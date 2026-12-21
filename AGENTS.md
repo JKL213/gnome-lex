@@ -63,6 +63,8 @@ bekommen einen Test.
 | `src/model/`     | Block-Modell des Normtexts, GObject-Datenobjekte        |
 | `src/refs/`      | Erkennung von Normverweisen                             |
 | `src/cards/`     | Karteikarten: Anki-Import, Vorlagen, HTML, Lernkartei   |
+| `src/mcp/`       | MCP-Server (`gesetze mcp`), siehe `docs/MCP.md`         |
+| `src/remote.rs`  | D-Bus-Fernsteuerung des Fensters durch den MCP-Server   |
 | `src/widgets/`   | Eigene Widgets                                          |
 | `src/window.rs`  | Hauptfenster                                            |
 | `src/application.rs` | AdwApplication, Aktionen, Dialoge                   |

@@ -101,6 +101,15 @@ pub struct QuickHit {
     pub law_abbrev: String,
 }
 
+/// Treffer der Volltextsuche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHit {
+    pub norm: NormInfo,
+    pub law_abbrev: String,
+    /// Textausschnitt um die Fundstelle, Treffer in „**“.
+    pub snippet: String,
+}
+
 /// Zerlegte Eingabe der Schnellsuche (siehe [`parse_quick_query`]).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 struct QuickQuery {
@@ -592,6 +601,31 @@ impl Database {
         Ok(Vec::new())
     }
 
+    /// Volltextsuche über Bezeichnung, Überschrift und Normtext (Syntax
+    /// siehe [`build_fts_query`]), beste Treffer zuerst.
+    pub fn search(&self, query: &str, law_id: Option<i64>, limit: usize) -> Result<Vec<SearchHit>> {
+        let Some(fts) = build_fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id, n.law_id, n.unit_id, n.doknr, n.enbez, n.titel, n.position, l.jurabk,
+                    snippet(norms_fts, 2, '**', '**', '…', 32)
+             FROM norms_fts
+             JOIN norms n ON n.id = norms_fts.norm_id JOIN laws l ON l.id = n.law_id
+             WHERE norms_fts MATCH ?1 AND (?2 IS NULL OR norms_fts.law_id = ?2)
+               AND n.enbez IS NOT NULL AND n.enbez <> 'Inhaltsübersicht'
+             ORDER BY bm25(norms_fts, 5.0, 10.0, 1.0) LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![fts, law_id, limit as i64], |r| {
+            Ok(SearchHit {
+                norm: row_to_norm_info(r)?,
+                law_abbrev: r.get(7)?,
+                snippet: r.get(8)?,
+            })
+        })?;
+        rows.collect()
+    }
+
     // ------------------------------------------------------------------
     // Annotationen
     // ------------------------------------------------------------------
@@ -629,7 +663,6 @@ impl Database {
         rows.collect()
     }
 
-    #[cfg(test)]
     pub fn annotation(&self, id: i64) -> Result<Option<Annotation>> {
         self.conn
             .query_row(
