@@ -105,7 +105,16 @@ pub fn resolve(db: &Database, citation: &str, law: Option<&str>) -> Result<Resol
     let laws = db.laws().map_err(|e| e.to_string())?;
     let (rest, cited) = split_law(citation, &law_names(&laws));
     let slug = match (cited, law) {
-        (Some(name), _) => resolve_slug(&laws, &name)?,
+        (Some(name), Some(law)) => {
+            let slug = resolve_slug(&laws, &name)?;
+            if resolve_slug(&laws, law)? != slug {
+                return Err(format!(
+                    "Das Zitat „{citation}“ und law „{law}“ nennen verschiedene Gesetze."
+                ));
+            }
+            slug
+        }
+        (Some(name), None) => resolve_slug(&laws, &name)?,
         (None, Some(name)) => resolve_slug(&laws, name)?,
         (None, None) => {
             return Err(format!(
@@ -117,25 +126,65 @@ pub fn resolve(db: &Database, citation: &str, law: Option<&str>) -> Result<Resol
     let norms = db.norm_infos(law.id).map_err(|e| e.to_string())?;
     let (keys, target) = parse_norm(&rest)
         .ok_or_else(|| format!("„{citation}“ ist kein verständliches Normzitat."))?;
-    let norm = keys
-        .iter()
-        .find_map(|key| find_norm(&norms, key))
-        .or_else(|| keys.iter().find_map(|key| find_in_range(&norms, key)))
-        .cloned()
-        .ok_or_else(|| {
+    for key in &keys {
+        match find_norms(&norms, key).as_slice() {
+            [] => {}
+            [norm] => {
+                let norm = (*norm).clone();
+                return Ok(Resolved { law, norm, target });
+            }
+            _ => {
+                return Err(format!(
+                    "„{key}“ kommt in {} mehrfach vor und lässt sich so nicht eindeutig zitieren.",
+                    law.jurabk
+                ))
+            }
+        }
+    }
+    if let Some(norm) = keys.iter().find_map(|key| find_in_range(&norms, key)) {
+        let norm = norm.clone();
+        return Ok(Resolved { law, norm, target });
+    }
+    let hint = match related_sections(&norms, &keys).as_slice() {
+        [] => String::new(),
+        found => {
+            let more = if found.len() > 5 { ", …" } else { "" };
+            let shown = &found[..found.len().min(5)];
             format!(
-                "{} enthält keine Norm „{}“ (Stand: {}).",
-                law.jurabk,
-                keys[0],
-                law.stand.as_deref().unwrap_or("unbekannt")
+                " Das Gesetz zählt Paragraphen innerhalb der Artikel, z. B. {}{more}.",
+                shown.join(", ")
             )
-        })?;
-    Ok(Resolved { law, norm, target })
+        }
+    };
+    Err(format!(
+        "{} enthält keine Norm „{}“ (Stand: {}).{hint}",
+        law.jurabk,
+        keys[0],
+        law.stand.as_deref().unwrap_or("unbekannt")
+    ))
+}
+
+/// Bezeichnungen wie „Art 229 § 6“, zu denen nur der Artikel oder nur der
+/// Paragraph genannt wurde.
+fn related_sections<'a>(norms: &'a [NormInfo], keys: &[String]) -> Vec<&'a str> {
+    norms
+        .iter()
+        .filter_map(|n| n.enbez.as_deref())
+        .filter(|enbez| {
+            enbez_key(enbez)
+                .split_once(" § ")
+                .is_some_and(|(article, section)| {
+                    keys.iter()
+                        .any(|k| k == article || k.strip_prefix("§ ") == Some(section))
+                })
+        })
+        .collect()
 }
 
 /// Trennt das Gesetz am Ende („§ 433 BGB“) oder Anfang („BGB 433“) ab.
 fn split_law(citation: &str, names: &[(String, String)]) -> (String, Option<String>) {
-    let text = normalize(citation);
+    // Ein Satzpunkt am Ende („§ 433 BGB.“) gehört nicht zum Zitat.
+    let text = normalize(citation).trim_end_matches('.').to_owned();
     let longest = |matches: &dyn Fn(&str) -> bool| {
         names
             .iter()
@@ -177,8 +226,9 @@ fn tail_regex() -> &'static Regex {
     RE.get_or_init(|| {
         Regex::new(
             r"(?x)^
-            (?:[\s,]*(?:(?:absatz|abs\.?)\s*(?P<abs>\d+[a-z]?)|(?P<roman>[ivx]+))\b)?
-            (?:[\s,]*(?:(?:satz|s\.)\s*)?(?P<satz>\d+)\b)?
+            (?:[\s,]*(?:(?:absatz|abs\.?)\s*(?P<abs>\d+[a-z]?)
+                |(?P<roman>[ivx]+)(?:\s+(?P<kurzsatz>\d+))?)\b)?
+            (?:[\s,]*(?:satz|s\.?)\s*(?P<satz>\d+)\b)?
             (?:[\s,]*(?:nummer|nr\.?|ziff\.?)\s*(?P<nr>\d+[a-z]?)\b)?
             [\s,]*(?:ff?\.?)?\s*$",
         )
@@ -199,9 +249,10 @@ fn parse_norm(text: &str) -> Option<(Vec<String>, JumpTarget)> {
     let num = &caps["num"];
     let tail = &caps["tail"];
     let Some(inner) = tail_regex().captures(tail) else {
-        // „§§ 15 bis 20“ ist eine eigene Bezeichnung, alles andere unklar.
-        return text
-            .starts_with("§§")
+        // „§§ 15 bis 20“ und „Art 74a und 75“ sind eigene Bezeichnungen, alles
+        // andere („Abs. 1, 2“) ist unklar.
+        let tail = tail.trim_start();
+        return (text.starts_with("§§") || tail.starts_with("bis ") || tail.starts_with("und "))
             .then(|| (vec![enbez_key(text)], JumpTarget::default()));
     };
     let get = |name: &str| inner.name(name).map(|m| m.as_str().to_owned());
@@ -212,7 +263,8 @@ fn parse_norm(text: &str) -> Option<(Vec<String>, JumpTarget)> {
     };
     let target = JumpTarget {
         paragraph,
-        sentence: get("satz"),
+        // Ohne „Satz“ nur in der Kurzform „I 1“: „Abs. 1, 2“ meint Absätze.
+        sentence: get("satz").or_else(|| get("kurzsatz")),
         number: get("nr"),
     };
     let sub = caps
@@ -220,9 +272,15 @@ fn parse_norm(text: &str) -> Option<(Vec<String>, JumpTarget)> {
         .map(|s| format!(" § {}", s.as_str()))
         .unwrap_or_default();
     let keys = match caps.name("sign").map(|s| s.as_str()) {
-        Some(sign) if sign.starts_with('§') => vec![format!("§ {num}")],
+        Some(sign) if sign.starts_with('§') => {
+            if !sub.is_empty() {
+                return None;
+            }
+            vec![format!("§ {num}")]
+        }
         Some(_) => vec![format!("art {num}{sub}")],
-        None => vec![format!("§ {num}"), format!("art {num}{sub}")],
+        None if !sub.is_empty() => vec![format!("art {num}{sub}")],
+        None => vec![format!("§ {num}"), format!("art {num}")],
     };
     Some((keys, target))
 }
@@ -245,7 +303,11 @@ fn roman_number(roman: &str) -> Option<u32> {
             previous = digit;
         }
     }
-    (total > 0).then_some(total)
+    // „IIV“ oder „VX“ sind Tippfehler und keine Absatzangabe.
+    let (tens, ones) = ((total / 10) as usize, (total % 10) as usize);
+    let canonical =
+        "x".repeat(tens) + ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"][ones];
+    (total > 0 && canonical == roman).then_some(total)
 }
 
 /// Vergleichsform einer Bezeichnung: klein, „Artikel“/„Art.“ als „art“.
@@ -259,17 +321,27 @@ fn enbez_key(enbez: &str) -> String {
     text
 }
 
-fn find_norm<'a>(norms: &'a [NormInfo], key: &str) -> Option<&'a NormInfo> {
+fn find_norms<'a>(norms: &'a [NormInfo], key: &str) -> Vec<&'a NormInfo> {
     norms
         .iter()
-        .find(|n| n.enbez.as_deref().is_some_and(|e| enbez_key(e) == key))
+        .filter(|n| n.enbez.as_deref().is_some_and(|e| enbez_key(e) == key))
+        .collect()
 }
 
-/// Weggefallene Normen stehen gesammelt als „§§ 15 bis 20“ im Gesetz.
+/// Weggefallene Normen stehen gesammelt als „§§ 15 bis 20“ oder
+/// „Art 74a und 75“ im Gesetz.
 fn find_in_range<'a>(norms: &'a [NormInfo], key: &str) -> Option<&'a NormInfo> {
-    let wanted = split_number(key.strip_prefix("§ ")?)?;
+    let (prefix, number) = match key.strip_prefix("§ ") {
+        Some(number) => ("§§ ", number),
+        None => ("art ", key.strip_prefix("art ")?),
+    };
+    if number.contains('§') {
+        return None;
+    }
+    let wanted = split_number(number)?;
     norms.iter().find(|n| {
-        let Some(range) = n.enbez.as_deref().and_then(|e| e.strip_prefix("§§ ")) else {
+        let enbez = n.enbez.as_deref().map(enbez_key).unwrap_or_default();
+        let Some(range) = enbez.strip_prefix(prefix) else {
             return false;
         };
         if let Some((from, to)) = range.split_once(" bis ") {
@@ -308,6 +380,8 @@ mod tests {
         assert_eq!(parse("Anlage 1").0, ["anlage 1"]);
         assert_eq!(parse("§§ 15 bis 20").0, ["§§ 15 bis 20"]);
         assert_eq!(parse("§ 280 ff.").0, ["§ 280"]);
+        assert_eq!(parse("229 § 6").0, ["art 229 § 6"]);
+        assert_eq!(parse("Art 74a und 75").0, ["art 74a und 75"]);
     }
 
     #[test]
@@ -326,13 +400,27 @@ mod tests {
             target(Some("2"), None, Some("3"))
         );
         assert_eq!(parse("§ 433 I 1").1, target(Some("1"), Some("1"), None));
+        assert_eq!(
+            parse("§ 433 Abs 1 S 2").1,
+            target(Some("1"), Some("2"), None)
+        );
         assert_eq!(parse("§ 651 IV").1, target(Some("4"), None, None));
         assert_eq!(parse("§ 437 Nr. 2").1, target(None, None, Some("2")));
     }
 
     #[test]
     fn unknown_remainder_is_rejected() {
-        assert!(parse_norm("§ 1 xyzg").is_none());
+        for text in [
+            "§ 1 xyzg",
+            "§ 433 abs. 1, 2",
+            "§ 433 abs. 1 und 2",
+            "§ 433 i, 2",
+            "§ 437 nr. 2, 3",
+            "§ 5 § 3",
+            "§ 312a vx",
+        ] {
+            assert!(parse_norm(text).is_none(), "{text}");
+        }
         assert!(parse_norm("").is_none());
     }
 
@@ -340,6 +428,9 @@ mod tests {
     fn roman_numbers() {
         for (roman, value) in [("i", 1), ("iv", 4), ("vi", 6), ("ix", 9), ("xii", 12)] {
             assert_eq!(roman_number(roman), Some(value), "{roman}");
+        }
+        for roman in ["iiv", "iiii", "vx", "vv"] {
+            assert_eq!(roman_number(roman), None, "{roman}");
         }
     }
 
@@ -362,6 +453,10 @@ mod tests {
             split_law("§ 8 GO NRW", &names),
             ("§ 8".into(), Some("go nrw".into()))
         );
+        assert_eq!(
+            split_law("§ 433 BGB.", &names),
+            ("§ 433".into(), Some("bgb".into()))
+        );
         assert_eq!(split_law("§ 433", &names), ("§ 433".into(), None));
     }
 
@@ -371,10 +466,18 @@ mod tests {
             enbez: Some(enbez.into()),
             ..Default::default()
         };
-        let norms = [norm("§ 14"), norm("§§ 15 bis 20"), norm("§§ 114 und 115")];
+        let norms = [
+            norm("§ 14"),
+            norm("§§ 15 bis 20"),
+            norm("§§ 114 und 115"),
+            norm("Art 74a und 75"),
+        ];
         let find = |key| find_in_range(&norms, key).and_then(|n| n.enbez.clone());
         assert_eq!(find("§ 17").as_deref(), Some("§§ 15 bis 20"));
         assert_eq!(find("§ 115").as_deref(), Some("§§ 114 und 115"));
         assert_eq!(find("§ 21"), None);
+        assert_eq!(find("art 75").as_deref(), Some("Art 74a und 75"));
+        assert_eq!(find("art 17"), None);
+        assert_eq!(find("§ 75"), None);
     }
 }

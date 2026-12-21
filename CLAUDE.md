@@ -897,8 +897,18 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
   - Testtipp: Broadway friert oft ein. Zuverlässiger: `kwin_wayland --virtual
     --socket x` in `dbus-run-session`, darin `Xwayland :19`, App mit
     `GDK_BACKEND=x11`, Fotos mit `import -display :19 -window root`.
-  - Offen: Flatpak-Paket selbst nicht gebaut, nur der D-Bus-Filter mit
-    `--own-name` in der SDK-Sandbox geprüft.
+  - Nach einem ausgiebigen Praxistest behoben (22.12.2026, 145 Tests grün):
+    Gesetze, die ihre Paragraphen je Artikel neu zählen (EGBGB), bekommen
+    Bezeichnungen wie „Art 229 § 6“ (`qualify_sections` in `db/mod.rs`, bei
+    jedem Import und per Schema 3 für vorhandene Datenbanken; Notizen ziehen
+    über den Wortlaut mit um). Nennt die Quelle ein unübliches Kürzel
+    („BGBEG“), gilt das aus `SOURCES` (`apply_common_abbrev`). Zitate prüfen
+    Absatz, Satz und Nummer (`check_position`); `list_flashcards` liefert
+    Umbrüche und `**fett**` (`html::plain_text`).
+  - Offen: Grafiken im Gesetzestext (Ziffern in Anlage 1 EGBGB) und Umbrüche in
+    Tabellenzellen (Anlage 2 EGBGB) gehen beim Import verloren; Verweise in
+    Aufzählungen verlieren teils ihr Gesetz („§ 492 Abs. 5“ ohne BGB); die
+    Gliederung des EGBGB zeigt „Art 229“ je Paragraph einmal.
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit

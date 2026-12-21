@@ -38,7 +38,12 @@
     <control>touch</control>
   </supports>
   <releases>
-    <release version="@version@" type="development" date="2026-09-22">
+    <release version="@version@" type="development" date="2026-12-22">
+      <description>
+        <p>KI-Agenten können Gesetze öffnen, lesen und durchsuchen sowie Notizen und Karteikarten anlegen (MCP-Server). Paragraphen des EGBGB sind jetzt über ihren Artikel eindeutig bezeichnet.</p>
+      </description>
+    </release>
+    <release version="v0.01.0000-dev" type="development" date="2026-09-22">
       <description>
         <p>Erste Version: BGB lesen, suchen, verweisen, annotieren.</p>
       </description>

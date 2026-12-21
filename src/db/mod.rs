@@ -18,7 +18,7 @@ use crate::model::{Annotation, AnnotationKind, LawInfo, LinkTarget, Norm, NormIn
 
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS laws (
@@ -171,12 +171,17 @@ impl Database {
         tx.execute_batch(SCHEMA)?;
         tx.execute_batch(cards::SCHEMA)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version < SCHEMA_VERSION {
+        if version < 2 {
             tx.execute_batch(
                 "ALTER TABLE laws ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'DE';
                  ALTER TABLE laws ADD COLUMN source_url TEXT;
                  ALTER TABLE laws ADD COLUMN content_hash TEXT;",
             )?;
+        }
+        if version < 3 {
+            migrate_section_names(&tx)?;
+        }
+        if version < SCHEMA_VERSION {
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         tx.commit()?;
@@ -285,6 +290,7 @@ impl Database {
             ],
         )?;
         let law_id = tx.last_insert_rowid();
+        apply_common_abbrev(&tx, law_id)?;
 
         let mut unit_ids: Vec<i64> = Vec::with_capacity(parsed.units.len());
         {
@@ -348,6 +354,7 @@ impl Database {
                 fts_stmt.execute(params![n.enbez, n.titel, body, norm_id, law_id])?;
             }
         }
+        qualify_sections(&tx, law_id)?;
         let report = self.reanchor_law(slug, &old_texts)?;
         tx.commit()?;
         Ok((law_id, report))
@@ -614,6 +621,8 @@ impl Database {
              JOIN norms n ON n.id = norms_fts.norm_id JOIN laws l ON l.id = n.law_id
              WHERE norms_fts MATCH ?1 AND (?2 IS NULL OR norms_fts.law_id = ?2)
                AND n.enbez IS NOT NULL AND n.enbez <> 'Inhaltsübersicht'
+               -- Überschriften mit Fußnote stehen als Pseudonorm im Gesetz.
+               AND n.doknr NOT LIKE '%BJNG%'
              ORDER BY bm25(norms_fts, 5.0, 10.0, 1.0) LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![fts, law_id, limit as i64], |r| {
@@ -903,6 +912,100 @@ fn same_annotation(a: &Annotation, b: &Annotation) -> bool {
         && a.target == b.target
 }
 
+/// Übernimmt das übliche Kürzel, wenn die Quelle nur ein anderes nennt
+/// („BGBEG“ statt „EGBGB“). Sonst fänden Verweise und Suche das Gesetz nicht.
+fn apply_common_abbrev(conn: &Connection, law_id: i64) -> Result<()> {
+    let (slug, jurabk, amtabk): (String, String, Option<String>) = conn.query_row(
+        "SELECT slug, jurabk, amtabk FROM laws WHERE id = ?1",
+        [law_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let Some(source) = crate::importer::Source::by_slug(&slug) else {
+        return Ok(());
+    };
+    let known = [Some(&jurabk), amtabk.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|a| a.eq_ignore_ascii_case(source.abbrev));
+    if !known {
+        conn.execute(
+            "UPDATE laws SET jurabk = ?1 WHERE id = ?2",
+            params![source.abbrev, law_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Macht Paragraphen eindeutig, die ein Gesetz in jedem Artikel neu zählt:
+/// Aus „§ 6“ im Artikel 229 wird „Art 229 § 6“. Notizen, Tabs und Zitate
+/// hängen an der Bezeichnung und träfen sonst den ersten gleichnamigen
+/// Paragraphen. Gesetze mit durchgehender Zählung bleiben unverändert.
+fn qualify_sections(conn: &Connection, law_id: i64) -> Result<bool> {
+    let ambiguous: bool = conn.query_row(
+        "SELECT EXISTS (
+             SELECT 1 FROM norms n JOIN units u ON u.id = n.unit_id
+             WHERE n.law_id = ?1 AND n.enbez LIKE '§%' AND u.bez LIKE 'Art%'
+             GROUP BY n.enbez HAVING count(*) > 1)",
+        [law_id],
+        |r| r.get(0),
+    )?;
+    if ambiguous {
+        conn.execute(
+            "UPDATE norms SET enbez =
+                 (SELECT u.bez FROM units u WHERE u.id = norms.unit_id) || ' ' || enbez
+             WHERE law_id = ?1 AND enbez LIKE '§%'
+               AND unit_id IN (SELECT id FROM units WHERE bez LIKE 'Art%')",
+            [law_id],
+        )?;
+        conn.execute(
+            "UPDATE norms_fts SET enbez = (SELECT enbez FROM norms WHERE id = norms_fts.norm_id)
+             WHERE law_id = ?1",
+            [law_id],
+        )?;
+    }
+    Ok(ambiguous)
+}
+
+/// Schema 3: übliche Kürzel und eindeutige Paragraphen für vorhandene Gesetze.
+fn migrate_section_names(conn: &Connection) -> Result<()> {
+    let laws: Vec<(i64, String)> = conn
+        .prepare("SELECT id, slug FROM laws")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_>>()?;
+    for (law_id, slug) in laws {
+        apply_common_abbrev(conn, law_id)?;
+        if qualify_sections(conn, law_id)? {
+            requalify_annotations(conn, law_id, &slug)?;
+        }
+    }
+    Ok(())
+}
+
+/// Ordnet Notizen von „§ 6“ dem richtigen „Art 229 § 6“ zu: über den Wortlaut
+/// an der gespeicherten Stelle, bei Favoriten über die Überschrift. Bleibt das
+/// offen, gilt die erste gleichnamige Norm, bei der sie auch bisher erschien.
+fn requalify_annotations(conn: &Connection, law_id: i64, slug: &str) -> Result<()> {
+    conn.execute(
+        "WITH matches AS (
+             SELECT a.id AS annotation, n.enbez,
+                    row_number() OVER (PARTITION BY a.id ORDER BY
+                        (a.quote <> '' AND EXISTS (
+                            SELECT 1 FROM paragraphs p
+                            WHERE p.norm_id = n.id AND p.idx = a.paragraph
+                              AND substr(p.text, a.start + 1, a.end - a.start) = a.quote)) DESC,
+                        (a.kind = 'bookmark' AND a.note = n.titel) DESC,
+                        n.position) AS rank
+             FROM annotations a
+             JOIN norms n ON n.law_id = ?1 AND n.enbez LIKE 'Art% ' || a.norm
+             WHERE a.law = ?2 AND a.norm LIKE '§%')
+         UPDATE annotations SET norm =
+             (SELECT enbez FROM matches WHERE annotation = annotations.id AND rank = 1)
+         WHERE id IN (SELECT annotation FROM matches)",
+        params![law_id, slug],
+    )?;
+    Ok(())
+}
+
 fn insert_annotation_row(conn: &Connection, a: &Annotation) -> Result<i64> {
     let now = Annotation::now();
     conn.execute(
@@ -1014,6 +1117,14 @@ fn parse_quick_query(input: &str, abbrevs: &[String]) -> QuickQuery {
             i += 1;
             continue;
         }
+        // „Art. 229 § 6 EGBGB“: Paragraph innerhalb eines Artikels.
+        if article && i > 0 && tokens[i - 1].1 == "§" && is_norm_number(lower) {
+            if let Some(enbez) = query.enbez.as_mut().filter(|e| !e.contains('§')) {
+                enbez.push_str(&format!(" § {lower}"));
+                i += 1;
+                continue;
+            }
+        }
         query.words.push((*token).to_owned());
         i += 1;
     }
@@ -1088,10 +1199,8 @@ fn build_fts_query(input: &str) -> Option<String> {
             }
             continue;
         }
-        let clean: String = t
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == '§')
-            .collect();
+        // Der Index kennt kein „§“; „§ 433“ sucht deshalb nach „433“.
+        let clean: String = t.chars().filter(|c| c.is_alphanumeric()).collect();
         if clean.is_empty() {
             continue;
         }
@@ -1319,6 +1428,98 @@ mod tests {
         let q = parse_quick_query("bgb", &abbrevs);
         assert_eq!(q.law.as_deref(), Some("bgb"));
         assert!(q.enbez.is_none() && q.words.is_empty());
+    }
+
+    /// Zwei Artikel, die ihre Paragraphen jeweils neu zählen (wie das EGBGB).
+    fn law_with_sections_per_article() -> ParsedLaw {
+        let mut law = sample_law("(2) Egal.");
+        law.meta.jurabk = "BGBEG".into();
+        law.meta.amtabk = None;
+        law.norms.clear();
+        for (unit, article) in ["Art 224", "Art 229"].into_iter().enumerate() {
+            law.units[unit].bez = article.into();
+            for number in 1..=2 {
+                law.norms.push(ParsedNorm {
+                    doknr: format!("E{unit}{number}"),
+                    enbez: Some(format!("§ {number}")),
+                    titel: Some(format!("Titel {article}/{number}")),
+                    unit: Some(unit),
+                    blocks: vec![Block::Paragraph {
+                        spans: vec![Span::plain(format!("Text {article} Nummer {number}."))],
+                    }],
+                    ..Default::default()
+                });
+            }
+        }
+        law
+    }
+
+    #[test]
+    fn sections_counted_per_article_become_unique() {
+        let mut db = Database::open_in_memory().unwrap();
+        let law = law_with_sections_per_article();
+        let (id, _) = db.replace_law("bgbeg", &law).unwrap();
+        assert_eq!(db.law_by_id(id).unwrap().unwrap().jurabk, "EGBGB");
+        assert!(db.norm_id_by_enbez(id, "§ 2").unwrap().is_none());
+        let hits = db.quick_search("Art. 229 § 2 EGBGB", None, 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].norm.titel.as_deref(), Some("Titel Art 229/2"));
+        assert_eq!(
+            db.search("§ 229", None, 10).unwrap().len(),
+            2,
+            "die neue Bezeichnung steht im Volltextindex"
+        );
+        // Durchgehend gezählte Gesetze behalten ihre Bezeichnungen.
+        let (bgb, _) = db.replace_law("bgb", &sample_law("(2) Egal.")).unwrap();
+        assert!(db.norm_id_by_enbez(bgb, "§ 433").unwrap().is_some());
+    }
+
+    #[test]
+    fn migration_moves_notes_to_the_right_article() {
+        let mut db = Database::open_in_memory().unwrap();
+        let (id, _) = db
+            .replace_law("bgbeg", &law_with_sections_per_article())
+            .unwrap();
+        // Stand vor Schema 3 herstellen.
+        db.conn
+            .execute_batch(
+                "UPDATE norms SET enbez = substr(enbez, 9); UPDATE laws SET jurabk = 'BGBEG';",
+            )
+            .unwrap();
+        let note = |kind, quote: &str, note: &str| Annotation {
+            id: 0,
+            law: "bgbeg".into(),
+            norm: "§ 2".into(),
+            paragraph: i64::from(!quote.is_empty()),
+            start: 0,
+            end: quote.chars().count() as i64,
+            quote: quote.into(),
+            kind,
+            color: None,
+            note: Some(note.into()),
+            target: None,
+            created: String::new(),
+            modified: String::new(),
+            orphaned: false,
+        };
+        for a in [
+            note(AnnotationKind::Note, "Text Art 229", "x"),
+            note(AnnotationKind::Bookmark, "", "Titel Art 229/2"),
+            note(AnnotationKind::Note, "", "Schema"),
+        ] {
+            db.insert_annotation(&a).unwrap();
+        }
+        migrate_section_names(&db.conn).unwrap();
+        assert_eq!(db.law_by_id(id).unwrap().unwrap().jurabk, "EGBGB");
+        let mut norms: Vec<(i64, String)> = db
+            .annotations_by_kind(None)
+            .unwrap()
+            .into_iter()
+            .map(|a| (a.id, a.norm))
+            .collect();
+        norms.sort();
+        let norms: Vec<&str> = norms.iter().map(|n| n.1.as_str()).collect();
+        assert_eq!(norms, ["Art 229 § 2", "Art 229 § 2", "Art 224 § 2"]);
     }
 
     #[test]

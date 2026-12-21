@@ -56,6 +56,16 @@ msgid "Gnome Lex"
 msgstr "Gnome Lex"
 
 #: data/org.gnomelex.Gesetze.metainfo.xml.in:43
+msgid ""
+"KI-Agenten können Gesetze öffnen, lesen und durchsuchen sowie Notizen und "
+"Karteikarten anlegen (MCP-Server). Paragraphen des EGBGB sind jetzt über "
+"ihren Artikel eindeutig bezeichnet."
+msgstr ""
+"AI agents can open, read and search laws and create notes and flashcards "
+"(MCP server). Sections of the EGBGB are now uniquely identified by their "
+"article."
+
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:48
 msgid "Erste Version: BGB lesen, suchen, verweisen, annotieren."
 msgstr "First release: read, search, cross-reference and annotate the BGB."
 
@@ -67,31 +77,55 @@ msgstr "Download laws"
 msgid "Installierte Gesetze auf Aktualisierungen prüfen"
 msgstr "Check installed laws for updates"
 
-#: data/ui/download_center.blp:25
+#: data/ui/download_center.blp:24
+msgid "Gesetz oder Bundesland suchen"
+msgstr "Search for a law or state"
+
+#: data/ui/download_center.blp:33
 msgid "Neue Fassungen"
 msgstr "New Versions"
 
-#: data/ui/download_center.blp:29
+#: data/ui/download_center.blp:37
 msgid "Alle aktualisieren"
 msgstr "Update All"
 
-#: data/ui/download_center.blp:40
+#: data/ui/download_center.blp:48
 msgid "Installiert"
 msgstr "Installed"
 
-#: data/ui/download_center.blp:44
+#: data/ui/download_center.blp:52
 msgid "Verfügbar"
 msgstr "Available"
 
-#: data/ui/download_center.blp:45
+#: data/ui/download_center.blp:53
 msgid ""
-"Quelle: gesetze-im-internet.de (Bundesministerium der Justiz). Die Texte "
-"werden lokal gespeichert."
+"Bundesrecht von gesetze-im-internet.de und nichtamtliche Fassungen des "
+"Landesrechts. Die Texte werden lokal gespeichert."
 msgstr ""
-"Source: gesetze-im-internet.de (Bundesministerium der Justiz). The texts are "
-"stored locally."
+"Federal law from gesetze-im-internet.de and unofficial versions of state "
+"law. The texts are stored locally."
 
-#: data/ui/flashcards.blp:9 data/ui/window.blp:468
+#: data/ui/download_center.blp:55
+msgid "Bundesrecht"
+msgstr "Federal law"
+
+#: data/ui/download_center.blp:63
+msgid "Bayern"
+msgstr "Bavaria"
+
+#: data/ui/download_center.blp:71
+msgid "Brandenburg"
+msgstr "Brandenburg"
+
+#: data/ui/download_center.blp:79
+msgid "Nordrhein-Westfalen"
+msgstr "North Rhine-Westphalia"
+
+#: data/ui/download_center.blp:87
+msgid "Sachsen"
+msgstr "Saxony"
+
+#: data/ui/flashcards.blp:9 data/ui/window.blp:403
 msgid "Karteikarten"
 msgstr "Flashcards"
 
@@ -99,8 +133,8 @@ msgstr "Flashcards"
 msgid "Anki-Paket importieren …"
 msgstr "Import Anki Package…"
 
-#: data/ui/flashcards.blp:25 data/ui/window.blp:155 data/ui/window.blp:185
-#: data/ui/window.blp:220 data/ui/window.blp:409
+#: data/ui/flashcards.blp:25 data/ui/window.blp:154 data/ui/window.blp:184
+#: data/ui/window.blp:219 data/ui/window.blp:352
 msgid "Hauptmenü"
 msgstr "Main menu"
 
@@ -176,19 +210,19 @@ msgstr "Browse All Cards"
 msgid "Anki-Paket _importieren …"
 msgstr "_Import Anki Package…"
 
-#: data/ui/flashcards.blp:323 data/ui/window.blp:535
+#: data/ui/flashcards.blp:323 data/ui/window.blp:466
 msgid "_Einstellungen"
 msgstr "_Preferences"
 
-#: data/ui/flashcards.blp:328 data/ui/window.blp:539
+#: data/ui/flashcards.blp:328 data/ui/window.blp:470
 msgid "_Tastenkürzel"
 msgstr "_Keyboard Shortcuts"
 
-#: data/ui/flashcards.blp:333 data/ui/window.blp:543
+#: data/ui/flashcards.blp:333 data/ui/window.blp:474
 msgid "_Info zu Gesetze"
 msgstr "_About Gesetze"
 
-#: data/ui/flashcards.blp:338 data/ui/window.blp:547
+#: data/ui/flashcards.blp:338 data/ui/window.blp:478
 msgid "_Beenden"
 msgstr "_Quit"
 
@@ -204,13 +238,18 @@ msgstr "_Browse All Cards"
 msgid "Lernstand _zurücksetzen"
 msgstr "_Reset Progress"
 
-#: data/ui/jump_bar.blp:18
+#: data/ui/jump_bar.blp:17
 msgid "Springen … (Super+K)"
 msgstr "Jump to … (Super+K)"
 
-#: data/ui/jump_bar.blp:22
+#: data/ui/jump_bar.blp:21
 msgid "Springen zu Norm, Gesetz oder Stichwort"
 msgstr "Jump to a provision, law or keyword"
+
+#: data/ui/jump_popover.blp:71
+msgid ""
+"Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt"
+msgstr "Enter opens · Ctrl+Enter opens in the second pane · Tab completes"
 
 #: data/ui/preferences.blp:6
 msgid "Einstellungen"
@@ -280,242 +319,238 @@ msgstr "Check for new versions at startup"
 msgid "Höchstens einmal täglich; lädt die Archive von gesetze-im-internet.de"
 msgstr "At most once a day; downloads the archives from gesetze-im-internet.de"
 
-#: data/ui/window.blp:56
+#: data/ui/window.blp:55
 msgid "Gesetze (Alt+1)"
 msgstr "Laws (Alt+1)"
 
-#: data/ui/window.blp:76 data/ui/window.blp:140
+#: data/ui/window.blp:75 data/ui/window.blp:139
 msgctxt "Modus"
 msgid "Gesetze"
 msgstr "Laws"
 
-#: data/ui/window.blp:86
+#: data/ui/window.blp:85
 msgid "Karteikarten (Alt+2)"
 msgstr "Flashcards (Alt+2)"
 
-#: data/ui/window.blp:107
+#: data/ui/window.blp:106
 msgid "Karten"
 msgstr "Cards"
 
-#: data/ui/window.blp:163
+#: data/ui/window.blp:162
 msgid "Kein Gesetz geladen"
 msgstr "No law loaded"
 
-#: data/ui/window.blp:164
+#: data/ui/window.blp:163
 msgid ""
 "Gesetze werden einmalig von gesetze-im-internet.de heruntergeladen und lokal "
 "gespeichert."
 msgstr ""
 "Laws are downloaded once from gesetze-im-internet.de and stored locally."
 
-#: data/ui/window.blp:191
+#: data/ui/window.blp:190
 msgid "Lade herunter …"
 msgstr "Downloading …"
 
-#: data/ui/window.blp:206 data/ui/window.blp:229
+#: data/ui/window.blp:205 data/ui/window.blp:228
 msgid "Gliederung"
 msgstr "Outline"
 
-#: data/ui/window.blp:214
+#: data/ui/window.blp:213
 msgid "Gesetz der Gliederung"
 msgstr "Law shown in the outline"
 
-#: data/ui/window.blp:245
+#: data/ui/window.blp:244
 msgid "Favoriten"
 msgstr "Favorites"
 
-#: data/ui/window.blp:280
+#: data/ui/window.blp:279
 msgid "Norm"
 msgstr "Provision"
 
-#: src/widgets/norm_view.rs:1536
-msgid "Schema / Notiz"
-msgstr "Schema / note"
-
-#: data/ui/window.blp:354
+#: data/ui/window.blp:297
 msgid "Vorherige Norm (Alt+Bild↑)"
 msgstr "Previous provision (Alt+PgUp)"
 
-#: data/ui/window.blp:360
+#: data/ui/window.blp:303
 msgid "Nächste Norm (Alt+Bild↓)"
 msgstr "Next provision (Alt+PgDn)"
 
-#: data/ui/window.blp:368
+#: data/ui/window.blp:311
 msgid "Zuletzt gelesene Normen"
 msgstr "Recently read provisions"
 
-#: data/ui/window.blp:389
+#: data/ui/window.blp:332
 msgid "Verlauf leeren"
 msgstr "Clear history"
 
-#: data/ui/window.blp:417
+#: data/ui/window.blp:360
 msgid "Favorit (Strg+D)"
 msgstr "Favorite (Ctrl+D)"
 
-#: data/ui/window.blp:431
+#: data/ui/window.blp:367
 msgid "Geteilte Ansicht (Strg+Umschalt+D)"
 msgstr "Split view (Ctrl+Shift+D)"
 
-#: data/ui/window.blp:438
+#: data/ui/window.blp:374
 msgid "Tab-Übersicht (Strg+Umschalt+O)"
 msgstr "Tab overview (Ctrl+Shift+O)"
 
-#: data/ui/window.blp:445
+#: data/ui/window.blp:381
 msgid "Neuer Tab (Strg+T)"
 msgstr "New tab (Ctrl+T)"
 
-#: data/ui/window.blp:487
+#: data/ui/window.blp:422
 msgid "_Springen …"
 msgstr "_Jump to …"
 
-#: data/ui/window.blp:491
+#: data/ui/window.blp:426
 msgid "Neuer _Tab"
 msgstr "New _Tab"
 
-#: data/ui/window.blp:495
+#: data/ui/window.blp:430
 msgid "_Geteilte Ansicht"
 msgstr "Split _View"
 
-#: data/ui/window.blp:499
+#: data/ui/window.blp:434
 msgid "_Favorit"
 msgstr "_Favorite"
 
-#: data/ui/window.blp:509
+#: data/ui/window.blp:440
 msgid "Schrift ver_größern"
 msgstr "Zoom _In"
 
-#: data/ui/window.blp:513
+#: data/ui/window.blp:444
 msgid "Schrift ver_kleinern"
 msgstr "Zoom _Out"
 
-#: data/ui/window.blp:517
+#: data/ui/window.blp:448
 msgid "Schriftgröße _zurücksetzen"
 msgstr "_Reset Zoom"
 
-#: data/ui/window.blp:525
+#: data/ui/window.blp:456
 msgid "Auf _Aktualisierung prüfen"
 msgstr "Check for _Updates"
 
-#: data/ui/window.blp:529
+#: data/ui/window.blp:460
 msgid "Gesetze _herunterladen …"
 msgstr "_Download Laws …"
 
-#: src/application.rs:195
+#: src/application.rs:218
 msgid "Navigation"
 msgstr "Navigation"
 
-#: src/application.rs:198
+#: src/application.rs:221
 msgid "Springen (Sprungleiste)"
 msgstr "Jump to (jump bar)"
 
-#: src/application.rs:201
+#: src/application.rs:224
 msgid "Vorherige Norm"
 msgstr "Previous provision"
 
-#: src/application.rs:202
+#: src/application.rs:225
 msgid "Nächste Norm"
 msgstr "Next provision"
 
-#: src/application.rs:203
+#: src/application.rs:226
 msgid "Favorit setzen oder entfernen"
 msgstr "Add or remove favorite"
 
-#: src/application.rs:211
+#: src/application.rs:230
 msgid "Ansicht"
 msgstr "View"
 
-#: src/application.rs:213
+#: src/application.rs:232
 msgid "Geteilte Ansicht"
 msgstr "Split view"
 
-#: src/application.rs:214
+#: src/application.rs:233
 msgid "Zwischen den Ansichten wechseln"
 msgstr "Switch between the panes"
 
-#: src/application.rs:215 src/window.rs:1636 src/window.rs:1722
+#: src/application.rs:234 src/window.rs:1561 src/window.rs:1650
 msgid "Neuer Tab"
 msgstr "New tab"
 
-#: src/application.rs:216
+#: src/application.rs:235
 msgid "Tab schließen"
 msgstr "Close tab"
 
-#: src/application.rs:218
+#: src/application.rs:237
 msgid "Nächster / vorheriger Tab"
 msgstr "Next / previous tab"
 
-#: src/application.rs:221
+#: src/application.rs:240
 msgid "Tab-Übersicht"
 msgstr "Tab overview"
 
-#: src/application.rs:227
+#: src/application.rs:246
 msgid "Karte umdrehen"
 msgstr "Flip card"
 
-#: src/application.rs:228
+#: src/application.rs:247
 msgid "Gewusst (ein Fach weiter)"
 msgstr "Knew it (on to the next box)"
 
-#: src/application.rs:229
+#: src/application.rs:248
 msgid "Nicht gewusst (zurück in Fach 1)"
 msgstr "Didn’t know (back to box 1)"
 
-#: src/application.rs:231
+#: src/application.rs:250
 msgid "Beim Durchblättern: nächste / vorherige Karte"
 msgstr "While browsing: next / previous card"
 
-#: src/application.rs:237
+#: src/application.rs:256
 msgid "Schrift"
 msgstr "Font"
 
-#: src/application.rs:239
+#: src/application.rs:258
 msgid "Vergrößern"
 msgstr "Zoom in"
 
-#: src/application.rs:240
+#: src/application.rs:259
 msgid "Verkleinern"
 msgstr "Zoom out"
 
-#: src/application.rs:241
+#: src/application.rs:260
 msgid "Zurücksetzen"
 msgstr "Reset"
 
-#: src/application.rs:245
+#: src/application.rs:264
 msgid "Allgemein"
 msgstr "General"
 
-#: src/application.rs:247
+#: src/application.rs:266
 msgid "Modus Gesetze"
 msgstr "Laws mode"
 
-#: src/application.rs:248
+#: src/application.rs:267
 msgid "Modus Karteikarten"
 msgstr "Flashcards mode"
 
-#: src/application.rs:250
+#: src/application.rs:269
 msgid "Tastenkürzel"
 msgstr "Keyboard shortcuts"
 
-#: src/application.rs:251
+#: src/application.rs:270
 msgid "Beenden"
 msgstr "Quit"
 
-#: src/application.rs:272
+#: src/application.rs:291
 msgid ""
 "Deutsche Bundesgesetze lesen und annotieren. Datenquelle: gesetze-im-"
 "internet.de"
 msgstr ""
 "Read and annotate German federal law. Data source: gesetze-im-internet.de"
 
-#: src/cards/anki.rs:175
+#: src/cards/anki.rs:176
 msgid "Das Archiv enthält keine Kartensammlung (collection.anki2)."
 msgstr "The archive does not contain a card collection (collection.anki2)."
 
-#: src/cards/anki.rs:228
+#: src/cards/anki.rs:229
 msgid "Das Paket ist zu groß."
 msgstr "The package is too large."
 
-#: src/cards/anki.rs:285
+#: src/cards/anki.rs:286
 msgid "Die Sammlung enthält keine Karten."
 msgstr "The collection does not contain any cards."
 
@@ -523,238 +558,241 @@ msgstr "The collection does not contain any cards."
 msgid "Das Paket enthält keine Karten."
 msgstr "The package does not contain any cards."
 
-#: src/model/mod.rs:162 src/widgets/flashcards.rs:1094
+#: src/importer/mod.rs:182
+msgid "Unvollständige oder ungültige Landesgesetzdatei"
+msgstr "Incomplete or invalid state law file"
+
+#: src/model/mod.rs:159 src/widgets/flashcards.rs:1196
 msgid "Gelb"
 msgstr "Yellow"
 
-#: src/model/mod.rs:163 src/widgets/flashcards.rs:1095
+#: src/model/mod.rs:160 src/widgets/flashcards.rs:1197
 msgid "Grün"
 msgstr "Green"
 
-#: src/model/mod.rs:164 src/widgets/flashcards.rs:1096
+#: src/model/mod.rs:161 src/widgets/flashcards.rs:1198
 msgid "Blau"
 msgstr "Blue"
 
-#: src/model/mod.rs:165 src/widgets/flashcards.rs:1097
+#: src/model/mod.rs:162 src/widgets/flashcards.rs:1199
 msgid "Rosa"
 msgstr "Pink"
 
-#: src/model/mod.rs:166
+#: src/model/mod.rs:163
 msgid "Orange"
 msgstr "Orange"
 
-#: src/widgets/download_center.rs:110
+#: src/widgets/download_center.rs:234
 msgid "{abbrev} · neue Fassung: {stand}"
 msgstr "{abbrev} · new version: {stand}"
 
-#: src/widgets/download_center.rs:113 src/widgets/download_center.rs:115
-#: src/window.rs:1295
+#: src/widgets/download_center.rs:237 src/widgets/download_center.rs:239
+#: src/window.rs:1220
 msgid "Aktualisieren"
 msgstr "Update"
 
-#: src/widgets/download_center.rs:117
+#: src/widgets/download_center.rs:241
 msgid "{abbrev} · nicht installiert"
 msgstr "{abbrev} · not installed"
 
-#: src/widgets/download_center.rs:118 src/window.rs:1874
+#: src/widgets/download_center.rs:242 src/window.rs:1813
 msgid "Herunterladen"
 msgstr "Download"
 
-#: src/widgets/download_center.rs:126
-msgid "{abbrev} von gesetze-im-internet.de laden"
-msgstr "Download {abbrev} from gesetze-im-internet.de"
+#: src/widgets/download_center.rs:261
+msgid "{abbrev} herunterladen · Textquelle: {source}"
+msgstr "Download {abbrev} · Text source: {source}"
 
-#: src/widgets/download_center.rs:164
+#: src/widgets/download_center.rs:329
 msgid "importiert am {date}"
 msgstr "imported on {date}"
 
-#: src/widgets/flashcards.rs:376
+#: src/widgets/flashcards.rs:386
 msgid "Nur Anki-Kartenpakete (.apkg) lassen sich importieren."
 msgstr "Only Anki packages (.apkg) can be imported."
 
-#: src/widgets/flashcards.rs:406
+#: src/widgets/flashcards.rs:416
 msgid "Die Kartenstapel konnten nicht gelesen werden."
 msgstr "The decks could not be read."
 
-#: src/widgets/flashcards.rs:424
+#: src/widgets/flashcards.rs:434
 msgid "{n} Stapel"
 msgid_plural "{n} Stapel"
 msgstr[0] "{n} deck"
 msgstr[1] "{n} decks"
 
-#: src/widgets/flashcards.rs:426
+#: src/widgets/flashcards.rs:436
 msgid "heute ist nichts fällig"
 msgstr "nothing is due today"
 
-#: src/widgets/flashcards.rs:428 src/window.rs:791
+#: src/widgets/flashcards.rs:438 src/window.rs:753
 msgid "{n} Karte heute fällig"
 msgid_plural "{n} Karten heute fällig"
 msgstr[0] "{n} card due today"
 msgstr[1] "{n} cards due today"
 
-#: src/widgets/flashcards.rs:466 src/widgets/leitner_box.rs:72
+#: src/widgets/flashcards.rs:476 src/widgets/leitner_box.rs:72
 msgid "{n} Karte"
 msgid_plural "{n} Karten"
 msgstr[0] "{n} card"
 msgstr[1] "{n} cards"
 
-#: src/widgets/flashcards.rs:470
+#: src/widgets/flashcards.rs:480
 msgid "{n} fällig"
 msgstr "{n} due"
 
-#: src/widgets/flashcards.rs:473
+#: src/widgets/flashcards.rs:483
 msgid "nichts fällig"
 msgstr "nothing due"
 
-#: src/widgets/flashcards.rs:492
+#: src/widgets/flashcards.rs:502
 msgid "Quelle: {file}"
 msgstr "Source: {file}"
 
-#: src/widgets/flashcards.rs:516
+#: src/widgets/flashcards.rs:541
 msgid "Anki-Kartenpakete (*.apkg)"
 msgstr "Anki packages (*.apkg)"
 
-#: src/widgets/flashcards.rs:521
+#: src/widgets/flashcards.rs:546
 msgid "Anki-Paket importieren"
 msgstr "Import Anki Package"
 
-#: src/widgets/flashcards.rs:522
+#: src/widgets/flashcards.rs:547
 msgid "Importieren"
 msgstr "Import"
 
-#: src/widgets/flashcards.rs:598
+#: src/widgets/flashcards.rs:623
 msgid "Import fehlgeschlagen – {error}"
 msgstr "Import failed – {error}"
 
-#: src/widgets/flashcards.rs:631
+#: src/widgets/flashcards.rs:656
 msgid "Die Karten konnten nicht geladen werden."
 msgstr "The cards could not be loaded."
 
-#: src/widgets/flashcards.rs:691
+#: src/widgets/flashcards.rs:719
 msgid "Antwort"
 msgstr "Answer"
 
-#: src/widgets/flashcards.rs:693
+#: src/widgets/flashcards.rs:721
 msgid "Frage"
 msgstr "Question"
 
-#: src/widgets/flashcards.rs:718
+#: src/widgets/flashcards.rs:746
 msgid "erledigt"
 msgstr "done"
 
-#: src/widgets/flashcards.rs:720
+#: src/widgets/flashcards.rs:748
 msgid "noch {n} Karte"
 msgid_plural "noch {n} Karten"
 msgstr[0] "{n} card left"
 msgstr[1] "{n} cards left"
 
-#: src/widgets/flashcards.rs:723
+#: src/widgets/flashcards.rs:751
 msgid "Durchblättern"
 msgstr "Browsing"
 
-#: src/widgets/flashcards.rs:726
+#: src/widgets/flashcards.rs:754
 msgid "Karte {i} von {n} · Fach {box}"
 msgstr "Card {i} of {n} · Box {box}"
 
-#: src/widgets/flashcards.rs:889
+#: src/widgets/flashcards.rs:852 src/widgets/flashcards.rs:875
+msgid "Die Bewertung konnte nicht gespeichert werden."
+msgstr "The rating could not be saved."
+
+#: src/widgets/flashcards.rs:962
 msgid "Nichts fällig"
 msgstr "Nothing Due"
 
-#: src/widgets/flashcards.rs:890
+#: src/widgets/flashcards.rs:963
 msgid ""
 "Alle Karten dieses Stapels sind für heute erledigt. Durchblättern lassen sie "
 "sich jederzeit."
 msgstr ""
 "All cards in this deck are done for today. You can browse them at any time."
 
-#: src/widgets/flashcards.rs:894
+#: src/widgets/flashcards.rs:967
 msgid "{n} Karte gewusst"
 msgid_plural "{n} Karten gewusst"
 msgstr[0] "{n} card known"
 msgstr[1] "{n} cards known"
 
-#: src/widgets/flashcards.rs:899
+#: src/widgets/flashcards.rs:972
 msgid "{n} Wiederholung"
 msgid_plural "{n} Wiederholungen"
 msgstr[0] "{n} repeat"
 msgstr[1] "{n} repeats"
 
-#: src/widgets/flashcards.rs:918
+#: src/widgets/flashcards.rs:991
 msgid "Lernstand zurücksetzen?"
 msgstr "Reset Progress?"
 
-#: src/widgets/flashcards.rs:920
+#: src/widgets/flashcards.rs:993
 msgid "Alle Karten des Stapels „{name}“ wandern zurück in Fach 1."
 msgstr "All cards in the deck “{name}” go back to box 1."
 
-#: src/widgets/flashcards.rs:925 src/widgets/flashcards.rs:985
+#: src/widgets/flashcards.rs:998 src/widgets/flashcards.rs:1058
 msgid "_Abbrechen"
 msgstr "_Cancel"
 
-#: src/widgets/flashcards.rs:926
+#: src/widgets/flashcards.rs:999
 msgid "_Zurücksetzen"
 msgstr "_Reset"
 
-#: src/widgets/flashcards.rs:962
+#: src/widgets/flashcards.rs:1035
 msgid "Der Lernstand konnte nicht zurückgesetzt werden."
 msgstr "The progress could not be reset."
 
-#: src/widgets/flashcards.rs:973
+#: src/widgets/flashcards.rs:1046
 msgid "Stapel löschen?"
 msgstr "Delete Deck?"
 
-#: src/widgets/flashcards.rs:975
+#: src/widgets/flashcards.rs:1048
 msgid "„{name}“ mit {n} Karte und dem Lernstand wird entfernt."
 msgid_plural "„{name}“ mit {n} Karten und dem Lernstand wird entfernt."
 msgstr[0] "“{name}” with {n} card and its progress will be removed."
 msgstr[1] "“{name}” with {n} cards and its progress will be removed."
 
-#: src/widgets/flashcards.rs:986
+#: src/widgets/flashcards.rs:1059
 msgid "_Löschen"
 msgstr "_Delete"
 
-#: src/widgets/flashcards.rs:1012
+#: src/widgets/flashcards.rs:1085
 msgid "Der Stapel konnte nicht gelöscht werden."
 msgstr "The deck could not be deleted."
 
-#: src/widgets/flashcards.rs:1098
+#: src/widgets/flashcards.rs:1200
 msgid "Weiß"
 msgstr "White"
 
-#: src/widgets/flashcards.rs:1130
+#: src/widgets/flashcards.rs:1232
 msgid "_Papierfarbe"
 msgstr "_Paper Color"
 
-#: src/widgets/flashcards.rs:1136
+#: src/widgets/flashcards.rs:1238
 msgid "Stapel _löschen …"
 msgstr "_Delete Deck…"
 
-#: src/widgets/flashcards.rs:1146
+#: src/widgets/flashcards.rs:1248
 msgid "{n} Stapel importiert"
 msgid_plural "{n} Stapel importiert"
 msgstr[0] "{n} deck imported"
 msgstr[1] "{n} decks imported"
 
-#: src/widgets/flashcards.rs:1151
+#: src/widgets/flashcards.rs:1253
 msgid "{n} neue Karte"
 msgid_plural "{n} neue Karten"
 msgstr[0] "{n} new card"
 msgstr[1] "{n} new cards"
 
-#: src/widgets/flashcards.rs:1156
+#: src/widgets/flashcards.rs:1258
 msgid "{n} aktualisiert"
 msgstr "{n} updated"
 
-#: src/widgets/flashcards.rs:1159
+#: src/widgets/flashcards.rs:1261
 msgid "{n} entfernt"
 msgstr "{n} removed"
 
-#: src/widgets/jump_bar.rs:268
-msgid ""
-"Eingabe öffnet · Strg+Eingabe in der zweiten Ansicht · Tab vervollständigt"
-msgstr "Enter opens · Ctrl+Enter opens in the second pane · Tab completes"
-
-#: src/widgets/jump_bar.rs:827
+#: src/widgets/jump_bar.rs:916
 msgid "[Tabelle]"
 msgstr "[Table]"
 
@@ -770,15 +808,19 @@ msgstr "Reviewed every {n} days"
 msgid "Fach {n}"
 msgstr "Box {n}"
 
-#: src/widgets/norm_view.rs:1471
+#: src/widgets/norm_view.rs:1395
 msgid "Fußnoten"
 msgstr "Footnotes"
 
-#: src/widgets/norm_view.rs:1877
+#: src/widgets/norm_view.rs:1536
+msgid "Schema / Notiz"
+msgstr "Schema / note"
+
+#: src/widgets/norm_view.rs:1799
 msgid "Zur Fußnote springen"
 msgstr "Jump to footnote"
 
-#: src/widgets/norm_view.rs:1879
+#: src/widgets/norm_view.rs:1801
 msgid ""
 "{target} öffnen\n"
 "Strg+Klick: in der zweiten Ansicht öffnen"
@@ -786,87 +828,87 @@ msgstr ""
 "Open {target}\n"
 "Ctrl+click: open in the second pane"
 
-#: src/widgets/norm_view.rs:2833 src/widgets/norm_view.rs:3379
+#: src/widgets/norm_view.rs:2755 src/widgets/norm_view.rs:3301
 msgid "Markieren"
 msgstr "Highlight"
 
-#: src/widgets/norm_view.rs:2838
+#: src/widgets/norm_view.rs:2760
 msgid "Notiz"
 msgstr "Note"
 
-#: src/widgets/norm_view.rs:2850
+#: src/widgets/norm_view.rs:2772
 msgid "Notiz in {farbe} anheften"
 msgstr "Pin a note in {farbe}"
 
-#: src/widgets/norm_view.rs:2851
+#: src/widgets/norm_view.rs:2773
 msgid "{farbe} markieren"
 msgstr "Highlight in {farbe}"
 
-#: src/widgets/norm_view.rs:2868
+#: src/widgets/norm_view.rs:2790
 msgid "Entfernen"
 msgstr "Remove"
 
-#: src/widgets/norm_view.rs:2869
+#: src/widgets/norm_view.rs:2791
 msgid "Markierung oder Notiz entfernen"
 msgstr "Remove highlight or note"
 
-#: src/widgets/norm_view.rs:3316
+#: src/widgets/norm_view.rs:3238
 msgid "Grundlage"
 msgstr "Basis"
 
-#: src/widgets/norm_view.rs:3317
+#: src/widgets/norm_view.rs:3239
 msgid "Anschlussnorm"
 msgstr "Follow-up provision"
 
-#: src/widgets/norm_view.rs:3323
+#: src/widgets/norm_view.rs:3245
 msgid "Klick öffnet, Strg+Klick in der zweiten Ansicht"
 msgstr "Click opens, Ctrl+click opens in the second pane"
 
-#: src/widgets/norm_view.rs:3354
+#: src/widgets/norm_view.rs:3276
 msgid "{ref} öffnen"
 msgstr "Open {ref}"
 
-#: src/widgets/norm_view.rs:3355
+#: src/widgets/norm_view.rs:3277
 msgid "Zur Fußnote"
 msgstr "Go to footnote"
 
-#: src/widgets/norm_view.rs:3360
+#: src/widgets/norm_view.rs:3282
 msgid "In zweiter Ansicht öffnen"
 msgstr "Open in second pane"
 
-#: src/widgets/norm_view.rs:3368
+#: src/widgets/norm_view.rs:3290
 msgid "Notizfarbe"
 msgstr "Note color"
 
-#: src/widgets/norm_view.rs:3369
+#: src/widgets/norm_view.rs:3291
 msgid "Notiz löschen"
 msgstr "Delete note"
 
-#: src/widgets/norm_view.rs:3373
+#: src/widgets/norm_view.rs:3295
 msgid "Markierungsfarbe"
 msgstr "Highlight color"
 
-#: src/widgets/norm_view.rs:3374
+#: src/widgets/norm_view.rs:3296
 msgid "Markierung entfernen"
 msgstr "Remove highlight"
 
-#: src/widgets/norm_view.rs:3380
+#: src/widgets/norm_view.rs:3302
 msgid "Notiz hinzufügen"
 msgstr "Add note"
 
-#: src/widgets/norm_view.rs:3383
+#: src/widgets/norm_view.rs:3305
 msgid "Kopieren"
 msgstr "Copy"
 
-#: src/widgets/norm_view.rs:3385
+#: src/widgets/norm_view.rs:3307
 msgid "Auswahl in der Schnellsuche"
 msgstr "Look up selection in the jump bar"
 
-#: src/widgets/norm_view.rs:3392
+#: src/widgets/norm_view.rs:3314
 msgid "Norm in neuem Tab öffnen"
 msgstr "Open provision in new tab"
 
-#: src/widgets/norm_view.rs:3397
+#: src/widgets/norm_view.rs:3319
 msgid "Norm als Favorit"
 msgstr "Add provision to favorites"
 
@@ -874,148 +916,150 @@ msgstr "Add provision to favorites"
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr "The new language takes effect after the next start."
 
-#: src/window.rs:601
+#: src/window.rs:563
 msgid "Verarbeite Gesetzestext und schreibe die Datenbank …"
 msgstr "Processing the law text and writing the database …"
 
-#: src/window.rs:631
+#: src/window.rs:593
 msgid "BGB herunterladen"
 msgstr "Download BGB"
 
-#: src/window.rs:634
+#: src/window.rs:596
 msgid "Bürgerliches Gesetzbuch von gesetze-im-internet.de laden"
 msgstr "Download the Bürgerliches Gesetzbuch from gesetze-im-internet.de"
 
-#: src/window.rs:642
+#: src/window.rs:604
 msgid "Weitere Gesetze …"
 msgstr "More laws …"
 
-#: src/window.rs:645
+#: src/window.rs:607
 msgid "Download-Center mit allen verfügbaren Gesetzen öffnen"
 msgstr "Open the download center with all available laws"
 
-#: src/window.rs:809
+#: src/window.rs:771
 msgid "Für Verweise aus Karteikarten muss das Gesetz heruntergeladen sein."
 msgstr "To follow citations from flashcards, the law must be downloaded."
 
-#: src/window.rs:865 src/window.rs:1849
-msgid "Verweis {label} wurde nicht gefunden."
-msgstr "Reference {label} was not found."
-
-#: src/window.rs:897 src/window.rs:900
+#: src/window.rs:821 src/window.rs:824
 msgid "Datenbank konnte nicht geöffnet werden"
 msgstr "The database could not be opened"
 
-#: src/window.rs:940 src/window.rs:1002
+#: src/window.rs:865 src/window.rs:927
 msgid "Download fehlgeschlagen"
 msgstr "Download failed"
 
-#: src/window.rs:950
+#: src/window.rs:875
 msgid "Lade {name} herunter …"
 msgstr "Downloading {name} …"
 
-#: src/window.rs:1052
+#: src/window.rs:977
 msgid "{n} Gesetz aktualisiert: {laws}."
 msgid_plural "{n} Gesetze aktualisiert: {laws}."
 msgstr[0] "{n} law updated: {laws}."
 msgstr[1] "{n} laws updated: {laws}."
 
-#: src/window.rs:1070
+#: src/window.rs:995
 msgid "Fehlgeschlagen: {laws} ({error})."
 msgstr "Failed: {laws} ({error})."
 
-#: src/window.rs:1095
+#: src/window.rs:1020
 msgid "Prüfe auf Aktualisierung …"
 msgstr "Checking for updates …"
 
-#: src/window.rs:1147
+#: src/window.rs:1072
 msgid "Auf dem neuesten Stand: {laws}"
 msgstr "Up to date: {laws}"
 
-#: src/window.rs:1155
+#: src/window.rs:1080
 msgid "Aktualisierungsprüfung fehlgeschlagen"
 msgstr "Update check failed"
 
-#: src/window.rs:1161
+#: src/window.rs:1086
 msgid "Aktualisierungsprüfung fehlgeschlagen für {laws}"
 msgstr "Update check failed for {laws}"
 
-#: src/window.rs:1262
+#: src/window.rs:1187
 msgid "_Neue Fassung verfügbar …"
 msgid_plural "_Neue Fassungen verfügbar ({n}) …"
 msgstr[0] "_New Version Available …"
 msgstr[1] "_New Versions Available ({n}) …"
 
-#: src/window.rs:1291
+#: src/window.rs:1216
 msgid "Neue Fassung: {law}, {stand}"
 msgstr "New version: {law}, {stand}"
 
-#: src/window.rs:1305
+#: src/window.rs:1230
 msgid "Neue Fassung für {n} Gesetz: {laws}"
 msgid_plural "Neue Fassungen für {n} Gesetze: {laws}"
 msgstr[0] "New version for {n} law: {laws}"
 msgstr[1] "New versions for {n} laws: {laws}"
 
-#: src/window.rs:1313
+#: src/window.rs:1238
 msgid "Anzeigen"
 msgstr "Show"
 
-#: src/window.rs:1492 src/window.rs:1496
+#: src/window.rs:1417 src/window.rs:1421
 msgid "Gliederung konnte nicht geladen werden"
 msgstr "The outline could not be loaded"
 
-#: src/window.rs:1870
+#: src/window.rs:1786
+msgid "Verweis {label} wurde nicht gefunden."
+msgstr "Reference {label} was not found."
+
+#: src/window.rs:1809
 msgid "{law} ist nicht installiert."
 msgstr "{law} is not installed."
 
-#: src/window.rs:1927
+#: src/window.rs:1866
 msgid "Annotation konnte nicht gespeichert werden"
 msgstr "The annotation could not be saved"
 
-#: src/window.rs:1943
+#: src/window.rs:2148
 msgid "Noch keine gelesenen Normen."
 msgstr "No provisions read yet."
 
-#: src/window.rs:2256 src/window.rs:2534
+#: src/window.rs:2310 src/window.rs:2586
 msgid "Norm {enbez} wurde nicht gefunden."
 msgstr "Provision {enbez} was not found."
 
-#: src/window.rs:2342
+#: src/window.rs:2396
 msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
 msgstr "No favorites yet. Use the star in the header bar or Ctrl+D."
 
-#: src/window.rs:2418
+#: src/window.rs:2470
 msgid "Nicht mehr vorhanden"
 msgstr "No longer available"
 
-#: src/window.rs:2423
+#: src/window.rs:2475
 msgid "Favorit entfernen"
 msgstr "Remove favorite"
 
-#: src/window.rs:2480
+#: src/window.rs:2532
 msgid "Favorit konnte nicht gespeichert werden"
 msgstr "The favorite could not be saved"
 
-#: src/window.rs:2500
+#: src/window.rs:2552
 msgid "Favorit konnte nicht entfernt werden"
 msgstr "The favorite could not be removed"
 
-#: src/window.rs:2736
+#: src/window.rs:2788
 msgid "importiert: {} Norm."
 msgid_plural "importiert: {} Normen."
 msgstr[0] "imported: {} provision."
 msgstr[1] "imported: {} provisions."
 
-#: src/window.rs:2754
+#: src/window.rs:2806
 msgid ""
 "Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} "
 "wiedergefunden."
 msgstr ""
 "Annotations: {moved} moved, {orphaned} orphaned, {recovered} recovered."
 
-#: src/window.rs:2769
+#: src/window.rs:2821
 msgid "{laws} und {n} weiteres"
 msgid_plural "{laws} und {n} weitere"
-
 msgstr[0] "{laws} and {n} more"
 msgstr[1] "{laws} and {n} more"
+
+#~ msgid "{abbrev} von gesetze-im-internet.de laden"
+#~ msgstr "Download {abbrev} from gesetze-im-internet.de"

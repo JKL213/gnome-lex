@@ -18,7 +18,7 @@ use crate::db::Database;
 use crate::importer::{self, UpdateCheck, SOURCES};
 use crate::model::text::{block_search_text, flatten_blocks, paragraph_label, Block};
 use crate::model::{Annotation, AnnotationKind, HIGHLIGHT_COLORS};
-use crate::refs::{find_references, sentence_range, JumpTarget};
+use crate::refs::{find_references, sentence_range, JumpTarget, LawRef};
 use crate::remote::{self, OpenIn, RemoteError, Request};
 
 type ToolResult = Result<Value, String>;
@@ -78,6 +78,9 @@ pub fn definitions() -> Vec<Value> {
         "type": "string",
         "description": "Gesetz als Kürzel oder Slug, z. B. „BGB“; entbehrlich, wenn es im Zitat steht"
     });
+    let law_name = json!({
+        "type": "string", "description": "Gesetz als Kürzel oder Slug, z. B. „BGB“"
+    });
     let limit = json!({ "type": "integer", "minimum": 1, "maximum": MAX_LIMIT });
     let offset = json!({ "type": "integer", "minimum": 0 });
     let id = json!({ "type": "integer" });
@@ -110,10 +113,10 @@ pub fn definitions() -> Vec<Value> {
              ein fehlendes Gesetz wird installiert. Notizen bleiben an ihrem Wortlaut verankert.",
             Effect::Write,
             json!({
-                "law": law,
+                "law": law_name,
                 "check_only": {
                     "type": "boolean", "default": false,
-                    "description": "Nur prüfen, nichts herunterladen und ersetzen"
+                    "description": "Nur mit der Quelle vergleichen, die installierte Fassung nicht ändern"
                 },
             }),
             &["law"],
@@ -124,7 +127,7 @@ pub fn definitions() -> Vec<Value> {
             "Volltextsuche in den installierten Gesetzen. Alle Begriffe müssen vorkommen \
              (Wortanfänge genügen), Phrasen in Anführungszeichen.",
             Effect::Read,
-            json!({ "query": { "type": "string" }, "law": law, "limit": limit }),
+            json!({ "query": { "type": "string" }, "law": law_name, "limit": limit }),
             &["query"],
         ),
         tool(
@@ -142,7 +145,7 @@ pub fn definitions() -> Vec<Value> {
             "Ohne unit_id die Gliederungseinheiten (Bücher, Abschnitte, Titel) mit IDs, mit \
              unit_id die Normen dieser Einheit samt Untereinheiten.",
             Effect::Read,
-            json!({ "law": law, "unit_id": id }),
+            json!({ "law": law_name, "unit_id": id }),
             &["law"],
         ),
         tool(
@@ -192,7 +195,8 @@ pub fn definitions() -> Vec<Value> {
         tool(
             "list_notes",
             "Notizen und Markierungen lesen",
-            "Listet Notizen, Markierungen und Favoriten mit Textstelle, auch gefiltert. \
+            "Listet Notizen, Markierungen und Favoriten mit Textstelle, auch gefiltert; ein \
+             Zitat mit Absatz zeigt nur, was an diesem Absatz hängt. \
              orphaned bedeutet, dass die Textstelle nach einer Gesetzesänderung fehlt.",
             Effect::Read,
             json!({
@@ -209,7 +213,8 @@ pub fn definitions() -> Vec<Value> {
             "create_note",
             "Notiz oder Markierung anlegen",
             "Heftet eine Notiz an eine Textstelle. Ohne quote hängt sie am ersten Satz des \
-             zitierten Absatzes bzw. der Norm. Ohne text entsteht nur eine farbige Markierung.",
+             zitierten Absatzes bzw. der Norm, bei einem Zitat mit Satz oder Nummer an dieser \
+             Stelle. Ohne text entsteht nur eine farbige Markierung.",
             Effect::Write,
             json!({
                 "citation": citation,
@@ -522,7 +527,11 @@ impl Tools {
         let matches = |names: &[&str]| names.iter().any(|n| n.to_lowercase().contains(&needle));
         let installed: Vec<Value> = laws
             .iter()
-            .filter(|l| matches(&[&l.slug, &l.jurabk, &l.title]))
+            .filter(|l| {
+                let source = importer::Source::by_slug(&l.slug);
+                let known = source.map_or(["", ""], |s| [s.abbrev, s.name]);
+                matches(&[&l.slug, &l.jurabk, &l.title, known[0], known[1]])
+            })
             .map(|l| {
                 json!({
                     "slug": l.slug, "abbrev": l.jurabk, "title": l.title,
@@ -612,18 +621,19 @@ impl Tools {
             .norm(found.norm.id)
             .map_err(db_error)?
             .ok_or("Die Norm wurde gerade ersetzt, bitte erneut versuchen.")?;
+        check_position(&db.paragraphs(found.norm.id).map_err(db_error)?, &found)?;
         let mut paragraphs = group_paragraphs(&norm.blocks);
         if let Some(wanted) = &found.target.paragraph {
             paragraphs.retain(|(number, _)| number.as_ref() == Some(wanted));
-            if paragraphs.is_empty() {
-                return Err(format!("{} hat keinen Absatz {wanted}.", found.label()));
-            }
         }
         let text: String = paragraphs.iter().map(|(_, t)| t.as_str()).collect();
         let mut references: Vec<String> = Vec::new();
         for reference in find_references(&text, &found.law.jurabk) {
             // Verweise innerhalb der Norm („Absatz 1“) führen nirgendwohin.
-            let reference_label = reference.target.label();
+            let mut reference_label = reference.target.label();
+            if reference.target.law == LawRef::Unknown {
+                reference_label.push_str(" (anderes Gesetz)");
+            }
             if reference.target.norm.is_some() && !references.contains(&reference_label) {
                 references.push(reference_label);
             }
@@ -721,6 +731,7 @@ impl Tools {
         let (law, norm, target) = match (&a.citation, &a.law) {
             (Some(citation), law) => {
                 let found = citation::resolve(&db, citation, law.as_deref())?;
+                check_position(&db.paragraphs(found.norm.id).map_err(db_error)?, &found)?;
                 let norm = found.enbez().to_owned();
                 (found.law.slug, norm, found.target)
             }
@@ -785,9 +796,17 @@ impl Tools {
     fn list_notes(&self, a: ListNotes) -> ToolResult {
         let db = self.db()?;
         let laws = db.laws().map_err(db_error)?;
+        // Blöcke des zitierten Absatzes; ohne Absatzangabe die ganze Norm.
+        let mut blocks: Option<Vec<i64>> = None;
         let (slug, norm) = match (&a.citation, &a.law) {
             (Some(citation), law) => {
                 let found = citation::resolve(&db, citation, law.as_deref())?;
+                if found.target.paragraph.is_some() {
+                    let paragraphs = db.paragraphs(found.norm.id).map_err(db_error)?;
+                    check_position(&paragraphs, &found)?;
+                    let cited = cited_blocks(&paragraphs, &found);
+                    blocks = Some(cited.iter().map(|b| b.0).collect());
+                }
                 let norm = found.enbez().to_owned();
                 (Some(found.law.slug), Some(norm))
             }
@@ -801,6 +820,7 @@ impl Tools {
             .into_iter()
             .filter(|n| slug.as_ref().is_none_or(|s| n.law == *s))
             .filter(|n| norm.as_ref().is_none_or(|e| n.norm == *e))
+            .filter(|n| blocks.as_ref().is_none_or(|b| b.contains(&n.paragraph)))
             .filter(|n| {
                 [n.note.as_deref().unwrap_or_default(), &n.quote]
                     .iter()
@@ -880,6 +900,9 @@ impl Tools {
             note.note = Some(text);
         }
         if color.is_some() {
+            if note.paragraph == 0 {
+                return Err("Eine Notiz zur ganzen Norm hat keine Farbe.".into());
+            }
             note.color = color;
         }
         note.modified = Annotation::now();
@@ -935,8 +958,8 @@ impl Tools {
             .map(|c| {
                 json!({
                     "id": c.id,
-                    "front": html::strip_tags(&c.front),
-                    "back": html::strip_tags(&c.back),
+                    "front": html::plain_text(&c.front),
+                    "back": html::plain_text(&c.back),
                     "tags": c.tags, "box": c.box_no, "due": c.due,
                     "reviews": c.reviews, "lapses": c.lapses,
                 })
@@ -1023,6 +1046,9 @@ impl Tools {
     fn study_deck(&self, a: StudyDeck) -> ToolResult {
         let decks = self.db()?.card_decks(cards::today()).map_err(db_error)?;
         let deck = find_deck(decks, &a.deck)?;
+        if deck.total == 0 {
+            return Err(format!("Der Stapel „{}“ enthält keine Karten.", deck.name));
+        }
         remote::call_or_start(&Request::Study {
             deck_id: deck.id,
             browse: a.browse,
@@ -1141,55 +1167,128 @@ struct NoteAnchor {
     quote: String,
 }
 
-/// Bestimmt die Textstelle einer neuen Notiz im Wortlaut der Datenbank.
-/// `paragraphs` sind die Blöcke der Norm; ein nummerierter Absatz kann aus
-/// mehreren bestehen.
-fn find_anchor(
-    paragraphs: &[(i64, Option<String>, String)],
-    found: &Resolved,
-    quote: Option<&str>,
-) -> Result<NoteAnchor, String> {
+/// Block einer Norm aus der Datenbank: Nummer, Absatzbezeichner, Text.
+type DbBlock = (i64, Option<String>, String);
+
+/// Blöcke des zitierten Absatzes, ohne Absatzangabe alle. Ein nummerierter
+/// Absatz kann aus mehreren Blöcken bestehen (Einleitung, Aufzählung, Nachsatz).
+fn cited_blocks<'a>(paragraphs: &'a [DbBlock], found: &Resolved) -> Vec<&'a DbBlock> {
+    let wanted = found.target.paragraph.as_deref();
     let mut current = None;
-    let candidates: Vec<(i64, Option<&str>, &str)> = paragraphs
+    paragraphs
         .iter()
-        .filter_map(|(idx, number, text)| {
+        .filter(|(_, number, _)| {
             if number.is_some() {
                 current = number.as_deref().map(|l| l.trim_matches(['(', ')']));
             }
-            let wanted = found.target.paragraph.as_deref();
-            (wanted.is_none() || wanted == current).then_some((
-                *idx,
-                number.as_deref(),
-                text.as_str(),
-            ))
+            wanted.is_none() || wanted == current
         })
-        // Zeilen, die nur aus einem Fußnotenzeichen bestehen, sind kein Anker.
-        .filter(|(_, _, text)| text.chars().any(char::is_alphabetic))
-        .collect();
-    if candidates.is_empty() {
-        return Err(match &found.target.paragraph {
-            Some(number) => format!("{} hat keinen Absatz {number}.", found.label()),
-            None => format!("{} hat keinen Text zum Anheften.", found.label()),
-        });
+        .collect()
+}
+
+/// Zeichenbereich (Beginn, Text) des Satzes `n` in einem Block, gezählt
+/// hinter der Absatznummer „(1)“.
+fn sentence_in((_, number, text): &DbBlock, n: usize) -> Option<(usize, String)> {
+    let label_len = number.as_ref().map_or(0, |l| {
+        text.chars().take_while(|c| c.is_whitespace()).count() + l.chars().count()
+    });
+    let body: String = text.chars().skip(label_len).collect();
+    let (from, to) = sentence_range(&body, n)?;
+    let sentence: String = body.chars().skip(from).take(to - from).collect();
+    Some((label_len + from, sentence.trim_end().to_owned()))
+}
+
+/// Alle Listeneinträge mit der Nummer `n`: Block, Zeichenbeginn, Zeile.
+fn numbered_lines(blocks: &[&DbBlock], n: &str) -> Vec<NoteAnchor> {
+    let mut found = Vec::new();
+    for (idx, _, text) in blocks {
+        let mut start = 0;
+        for line in text.split('\n') {
+            if let Some((label, _)) = line.split_once('\t') {
+                if label.trim().trim_end_matches(['.', ')']) == n {
+                    found.push(NoteAnchor {
+                        paragraph: *idx,
+                        start,
+                        quote: line.trim_end().to_owned(),
+                    });
+                }
+            }
+            start += line.chars().count() + 1;
+        }
     }
+    found
+}
+
+/// Lehnt Zitate ab, deren Absatz, Satz oder Nummer es in der Norm nicht gibt.
+fn check_position(paragraphs: &[DbBlock], found: &Resolved) -> Result<(), String> {
+    let blocks = cited_blocks(paragraphs, found);
+    let place = match &found.target.paragraph {
+        Some(number) if blocks.is_empty() => {
+            return Err(format!("{} hat keinen Absatz {number}.", found.label()))
+        }
+        Some(number) => format!("{} Abs. {number}", found.label()),
+        None => found.label(),
+    };
+    if let Some(number) = &found.target.number {
+        if numbered_lines(&blocks, number).is_empty() {
+            return Err(format!("{place} hat keine Nummer {number}."));
+        }
+    }
+    if let Some(sentence) = &found.target.sentence {
+        // Sätze nach einer Aufzählung lassen sich nicht sicher zählen; nur ein
+        // Absatz aus einem einzigen Block erlaubt eine Aussage.
+        let n = sentence.parse().unwrap_or(0);
+        let texts: Vec<_> = blocks
+            .iter()
+            .filter(|b| b.2.chars().any(char::is_alphabetic))
+            .collect();
+        if n == 0 || matches!(texts.as_slice(), [only] if sentence_in(only, n).is_none()) {
+            return Err(format!("{place} hat keinen Satz {sentence}."));
+        }
+    }
+    Ok(())
+}
+
+/// Bestimmt die Textstelle einer neuen Notiz im Wortlaut der Datenbank.
+fn find_anchor(
+    paragraphs: &[DbBlock],
+    found: &Resolved,
+    quote: Option<&str>,
+) -> Result<NoteAnchor, String> {
+    check_position(paragraphs, found)?;
+    let mut candidates = cited_blocks(paragraphs, found);
+    // Zeilen, die nur aus einem Fußnotenzeichen bestehen, sind kein Anker.
+    candidates.retain(|(_, _, text)| text.chars().any(char::is_alphabetic));
+    let Some(first) = candidates.first() else {
+        return Err(format!("{} hat keinen Text zum Anheften.", found.label()));
+    };
     let words: Vec<String> = quote
         .unwrap_or_default()
         .split_whitespace()
         .map(regex::escape)
         .collect();
     if words.is_empty() {
-        let (paragraph, number, text) = candidates[0];
-        // Die Absatznummer „(1)“ gehört nicht zur Textstelle.
-        let label_len = number.map_or(0, |l| {
-            text.chars().take_while(|c| c.is_whitespace()).count() + l.chars().count()
-        });
-        let body: String = text.chars().skip(label_len).collect();
-        let (from, to) = sentence_range(&body, 1).unwrap_or((0, body.chars().count()));
-        let sentence: String = body.chars().skip(from).take(to - from).collect();
+        if let Some(number) = &found.target.number {
+            let mut lines = numbered_lines(&candidates, number);
+            return match (lines.pop(), lines.is_empty()) {
+                (Some(line), true) => Ok(line),
+                _ => Err(format!(
+                    "Nummer {number} kommt mehrfach vor; bitte den Absatz nennen oder mit \
+                     quote die Textstelle angeben."
+                )),
+            };
+        }
+        let sentence = found.target.sentence.as_deref();
+        let n = sentence.map_or(1, |s| s.parse().unwrap_or(0));
+        let (start, quote) = sentence_in(first, n).ok_or_else(|| {
+            format!(
+                "Satz {n} ist nicht eindeutig bestimmbar; bitte die Textstelle mit quote angeben."
+            )
+        })?;
         return Ok(NoteAnchor {
-            paragraph,
-            start: label_len + from,
-            quote: sentence.trim_end().to_owned(),
+            paragraph: first.0,
+            start,
+            quote,
         });
     }
     // Leerraum ist unerheblich: Agenten geben Umbrüche als Leerzeichen wieder.
@@ -1443,6 +1542,49 @@ mod tests {
     }
 
     #[test]
+    fn notes_follow_sentence_and_number() {
+        let mut f = Fixture::new("mcp-notizstelle");
+        let mut quote = |citation: &str| {
+            f.ok("create_note", json!({ "citation": citation, "text": "x" }))["quote"].clone()
+        };
+        assert!(quote("§ 433 Abs. 1 Satz 2 BGB")
+            .as_str()
+            .is_some_and(|q| q.starts_with("Der Verkäufer hat")));
+        assert_eq!(
+            quote("§ 433 Abs. 1 Nr. 2 BGB"),
+            "2.\tfrei von Rechtsmängeln."
+        );
+        let total = |f: &mut Fixture, citation: &str| {
+            f.ok("list_notes", json!({ "citation": citation }))["total"].clone()
+        };
+        assert_eq!(total(&mut f, "§ 433 BGB"), 2);
+        assert_eq!(total(&mut f, "§ 433 Abs. 1 BGB"), 2);
+        assert_eq!(total(&mut f, "§ 433 Abs. 2 BGB"), 0);
+    }
+
+    #[test]
+    fn missing_positions_and_contradicting_laws_are_errors() {
+        let mut f = Fixture::new("mcp-stelle");
+        for (citation, message) in [
+            ("§ 433 Abs. 9 BGB", "keinen Absatz"),
+            ("§ 433 Abs. 2 Satz 9 BGB", "keinen Satz"),
+            ("§ 433 Abs. 1 Nr. 9 BGB", "keine Nummer"),
+            ("§ 433 Abs. 1, 2 BGB", "kein verständliches"),
+        ] {
+            for name in ["get_norm", "open_norm", "create_note", "list_notes"] {
+                if name == "list_notes" && !citation.contains("Abs. 9") {
+                    continue;
+                }
+                let err = f.err(name, json!({ "citation": citation }));
+                assert!(err.contains(message), "{name} {citation}: {err}");
+            }
+        }
+        assert!(f
+            .err("get_norm", json!({ "citation": "§ 433 BGB", "law": "ZPO" }))
+            .contains("verschiedene Gesetze"));
+    }
+
+    #[test]
     fn notes_can_be_reviewed_changed_and_deleted() {
         let mut f = Fixture::new("mcp-notizpflege");
         let id = f.ok(
@@ -1486,7 +1628,7 @@ mod tests {
         );
         let list = f.ok("list_flashcards", json!({ "deck": "Kauf" }));
         assert_eq!(list["total"], 3);
-        assert_eq!(list["cards"][0]["back"], "Übergabe x < y");
+        assert_eq!(list["cards"][0]["back"], "**Übergabe**\nx < y");
         assert_eq!(list["cards"][0]["tags"], "BGB_BT");
         assert_eq!(list["cards"][2]["front"], "F3");
 

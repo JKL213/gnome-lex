@@ -1899,10 +1899,16 @@ impl LexWindow {
                 open_in,
             } => self.remote_open(law, norm, target, open_in).await?,
             Request::Close { law, norm } => {
-                let closed = self.remote_close(law.as_deref(), norm.as_deref());
-                // Der letzte geschlossene Tab wird durch einen neuen ersetzt.
-                self.wait_until(|win| win.reader().active_norm_id().is_some())
-                    .await;
+                let (closed, loading) = self.remote_close(law.as_deref(), norm.as_deref());
+                // Der letzte geschlossene Tab wird durch einen neuen ersetzt; in
+                // geteilten Tabs rückt die verbleibende Norm erst nach links.
+                self.wait_until(|win| {
+                    win.reader().active_norm_id().is_some()
+                        && loading
+                            .iter()
+                            .all(|(reader, id)| reader.active_norm_id() == Some(*id))
+                })
+                .await;
                 let mut state = self.remote_state();
                 state["closed"] = closed.into();
                 return Ok(state);
@@ -2026,9 +2032,15 @@ impl LexWindow {
     }
 
     /// Schließt passende Ansichten und liefert ihre Titel. In einem
-    /// geteilten Tab bleibt die nicht betroffene Ansicht stehen.
-    fn remote_close(&self, law: Option<&str>, norm: Option<&str>) -> Vec<String> {
+    /// geteilten Tab bleibt die nicht betroffene Ansicht stehen; muss sie
+    /// dafür neu geladen werden, steht sie mit ihrer Norm im zweiten Wert.
+    fn remote_close(
+        &self,
+        law: Option<&str>,
+        norm: Option<&str>,
+    ) -> (Vec<String>, Vec<(LexReader, i64)>) {
         let mut closed = Vec::new();
+        let mut loading = Vec::new();
         let view = &self.imp().tab_view;
         let title = |p: &PaneInfo| {
             format!(
@@ -2038,9 +2050,11 @@ impl LexWindow {
             )
         };
         let Some(law) = law else {
-            closed.push(self.reader().title());
+            let reader = self.reader();
+            let panes = [reader.pane_info(0), reader.pane_info(1)];
+            closed.extend(panes.iter().flatten().map(title));
             self.close_current_tab();
-            return closed;
+            return (closed, loading);
         };
         let matches = |p: &PaneInfo| {
             p.law_slug == law && norm.is_none_or(|n| p.norm.enbez.as_deref() == Some(n))
@@ -2059,6 +2073,7 @@ impl LexWindow {
                     let id = remaining.norm.id;
                     reader.set_split(false);
                     reader.show_norm_in_pane(id, 0);
+                    loading.push((reader, id));
                 }
                 _ => {
                     if let Some(page) = self.page_of(&reader) {
@@ -2067,7 +2082,7 @@ impl LexWindow {
                 }
             }
         }
-        closed
+        (closed, loading)
     }
 
     /// Ein anderer Prozess hat ein Gesetz importiert: wie nach einem
@@ -2079,9 +2094,14 @@ impl LexWindow {
             .map_err(|_| "Das Lesen der Gesetze wurde abgebrochen.".to_owned())?
             .map_err(|e| e.to_string())?;
         let law_id = laws.iter().find(|l| l.slug == slug).map(|l| l.id);
+        let toast_visible = self.imp().update_toast.borrow().is_some();
         self.remove_pending_update(slug);
         self.set_laws(laws);
         self.show_state();
+        if toast_visible {
+            // Die Meldung nennt sonst weiterhin das eben aktualisierte Gesetz.
+            self.show_update_toast();
+        }
         if let Some(law_id) = law_id {
             self.reload_after_import(slug, law_id);
         }
