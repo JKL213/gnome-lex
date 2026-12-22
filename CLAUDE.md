@@ -909,6 +909,38 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     Tabellenzellen (Anlage 2 EGBGB) gehen beim Import verloren; Verweise in
     Aufzählungen verlieren teils ihr Gesetz („§ 492 Abs. 5“ ohne BGB); die
     Gliederung des EGBGB zeigt „Art 229“ je Paragraph einmal.
+- **Windows-Paket (22.12.2026, Auftrag; Stufe 8):** fmt, clippy `-D warnings`
+  (Linux und Ziel `x86_64-pc-windows-gnullvm`), 145 Tests grün; Paket per
+  Cross-Build gebaut und unter Wine (Xvnc `:19`, Klicks per RFB) geprüft:
+  Start, BGB-Download über HTTPS, Normansicht, Download-Center, Sprachwahl
+  (ru), `gesetze.exe mcp`. Auf echtem Windows und im CI-Job noch nicht
+  gelaufen. **Seit 22.12.2026 (Auftrag): Windows-Builds und -Tests nur noch
+  auf GitHub** (Job `windows`, auch per „Run workflow“ für Branches); der
+  Cross-Build (`cross-build.sh`, `msys2-fetch.py`) und alle lokalen
+  Cross-Build-Dateien sind gelöscht, keine lokalen Windows-Builds mehr. Doku: `docs/WINDOWS.md`, README-Abschnitt „Windows“ (auf
+  ausdrücklichen Wunsch des Auftraggebers bearbeitet).
+  - `build-aux/windows/build.sh` (MSYS2 UCRT64, nach `install-deps.sh`) →
+    `bundle.sh` →
+    `_build/windows/Gesetze/` (bin\gesetze.exe + 78 DLLs, ~95 MB) und ZIP.
+    DLLs rekursiv über `objdump -p`; Schriften (Adwaita Sans/Mono 51.0,
+    Source Serif 4.005) mit festen SHA-256 aus dem Netz.
+  - `src/windows.rs`: Paket erkannt an `share/gesetze/` neben `bin/`;
+    `PANGOCAIRO_BACKEND=fc` + `FONTCONFIG_FILE` (sonst DirectWrite: unter
+    Wine verstümmelte Glyphen, anderes Schriftbild), GTK `Adwaita Sans 11`
+    und Fensterknöpfe `appmenu:minimize,maximize,close`. **Umgebungsvariablen für C-Bibliotheken unter
+    Windows über `windows::set_env` (`_wputenv_s`) setzen** –
+    `std::env::set_var` sehen `getenv`-Leser (Pango, Fontconfig, libintl)
+    nicht; betraf auch `LANGUAGE` der Sprachwahl. Übersetzungen kommen im
+    Paket aus `<prefix>/share/locale`.
+  - Release-EXE mit `windows_subsystem = "windows"`; Symbol und
+    VERSIONINFO über `data/windows/gesetze.rc.in` (build.rs ersetzt
+    Platzhalter, `embed-resource`), `gesetze.ico` aus dem App-SVG.
+  - CI: Job `windows` in `.github/workflows/flatpak.yml` (Workflow heißt
+    jetzt „Pakete“), `cargo test --release` unter Windows (dort noch nie
+    gelaufen), Rauchtest `gesetze.exe mcp` außerhalb von MSYS2, ZIP
+    im Release. `.gitattributes` erzwingt LF (Shell-Skripte unter Windows).
+  - Unter Wine: GSettings liegen in der Registry; Strings dort ohne
+    GVariant-Anführungszeichen (`language` = `ru`, nicht `'ru'`).
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit

@@ -1,0 +1,5 @@
+# Zeilenenden auch unter Windows (MSYS2, GitHub-Runner) als LF auschecken,
+# sonst scheitern Shell-Skripte an „\r“.
+* text=auto eol=lf
+*.ico binary
+*.png binary
