@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Gnome Lex
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+// Release-Builds für Windows öffnen kein Konsolenfenster. Standardein- und
+// -ausgabe bleiben für `gesetze mcp` nutzbar, wenn der Aufrufer sie umleitet.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![doc = include_str!("../README.md")]
 
 mod application;
@@ -16,6 +19,8 @@ mod remote;
 mod settings;
 mod widgets;
 mod window;
+#[cfg(windows)]
+mod windows;
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, LocaleCategory};
 use gtk::prelude::*;
@@ -37,8 +42,13 @@ fn main() -> glib::ExitCode {
     // Variable mit Vorrang vor LC_MESSAGES aus – außer in der Locale „C“.
     // SAFETY: wird vor dem Start weiterer Threads einmalig aufgerufen.
     unsafe {
+        #[cfg(windows)]
+        windows::prepare_environment();
         let preferred = settings::preferred_language();
         if let Some(lang) = &preferred {
+            #[cfg(windows)]
+            windows::set_env("LANGUAGE", lang);
+            #[cfg(not(windows))]
             std::env::set_var("LANGUAGE", lang);
         }
         setlocale(LocaleCategory::LcAll, "");
@@ -63,6 +73,10 @@ fn main() -> glib::ExitCode {
 /// Datei (`<prefix>/bin/../share/locale`), damit Windows-Builds ohne feste
 /// Pfade auskommen.
 fn locale_dir() -> std::path::PathBuf {
+    #[cfg(windows)]
+    if let Some(prefix) = windows::bundle_prefix() {
+        return prefix.join("share").join("locale");
+    }
     let configured = std::path::PathBuf::from(config::LOCALEDIR);
     if configured.is_dir() {
         return configured;

@@ -31,6 +31,8 @@ ruzstd = "0.9.1"
 
 [build-dependencies]
 glib-build-tools = "0.22"
+# Programmsymbol und Versionsangaben der Windows-EXE (nur bei Windows-Zielen genutzt).
+embed-resource = "3.0"
 
 [profile.release]
 lto = "thin"

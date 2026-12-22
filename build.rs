@@ -30,6 +30,36 @@ fn main() {
     compile_schema(&data_dir, &out_dir);
     compile_translations(&manifest_dir.join("po"), &out_dir.join("locale"));
     export_config(&out_dir);
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_windows_resources(&data_dir, &out_dir);
+    }
+}
+
+/// Bettet Programmsymbol und Versionsangaben in die Windows-EXE ein. Die
+/// Vorlage `data/windows/gesetze.rc.in` wird mit Version und absolutem
+/// Symbolpfad nach OUT_DIR geschrieben; so braucht der Ressourcencompiler
+/// (GNU windres, llvm-windres oder rc.exe) keine Makros mit Anführungszeichen.
+fn embed_windows_resources(data_dir: &Path, out_dir: &Path) {
+    println!("cargo:rerun-if-changed=data/windows");
+    let [major, minor, patch] = ["MAJOR", "MINOR", "PATCH"].map(|part| {
+        env::var(format!("CARGO_PKG_VERSION_{part}"))
+            .expect("Paketversion")
+            .parse::<u16>()
+            .expect("Versionsnummer")
+    });
+    let version = fs::read_to_string("VERSION").expect("VERSION lesen");
+    let icon = data_dir.join("windows").join("gesetze.ico");
+    let template =
+        fs::read_to_string(data_dir.join("windows").join("gesetze.rc.in")).expect("RC-Vorlage");
+    let rc = template
+        .replace("@VERSION_BINARY@", &format!("{major},{minor},{patch},0"))
+        .replace("@VERSION@", version.trim())
+        .replace("@ICON@", &icon.display().to_string().replace('\\', "/"));
+    let rc_path = out_dir.join("gesetze.rc");
+    fs::write(&rc_path, rc).expect("RC-Datei schreiben");
+    embed_resource::compile(&rc_path, embed_resource::NONE)
+        .manifest_required()
+        .expect("Windows-Ressourcen konnten nicht übersetzt werden");
 }
 
 /// Übersetzt `po/<lang>.po` nach `<out>/<lang>/LC_MESSAGES/gesetze.mo`,

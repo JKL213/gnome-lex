@@ -1,5 +1,5 @@
-# Bei Versions-Tags erscheinen alle drei Pakete gemeinsam im Pre-release.
-name: Linux-Pakete
+# Bei Versions-Tags erscheinen alle Pakete gemeinsam im Pre-release.
+name: Pakete
 
 on:
   push:
@@ -99,8 +99,44 @@ jobs:
           path: _build/packages/**/gesetze*.${{ matrix.format }}
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+      - name: Build-Abhängigkeiten installieren
+        run: build-aux/windows/install-deps.sh
+      - name: Bauen und bündeln
+        run: build-aux/windows/build.sh
+      - name: Tests
+        run: APP_ID=org.gnomelex.Gesetze PROFILE=default cargo test --release --locked
+      - name: Paket prüfen
+        # Außerhalb von MSYS2 starten, damit nur die gebündelten DLLs greifen.
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $request = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          $reply = $request | & _build\windows\Gesetze\bin\gesetze.exe mcp | Out-String
+          Write-Output $reply
+          if ($reply -notmatch '"result"') { exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gesetze-windows
+          path: _build/windows/gesetze-*-windows-x86_64.zip
+          if-no-files-found: error
+
   release:
-    needs: [flatpak, native]
+    needs: [flatpak, native, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -116,6 +152,7 @@ jobs:
             packages/**/*.flatpak
             packages/**/*.rpm
             packages/**/*.deb
+            packages/**/*.zip
           fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: true

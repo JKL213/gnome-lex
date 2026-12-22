@@ -54,6 +54,8 @@ mod imp {
 
         fn startup(&self) {
             self.parent_startup();
+            #[cfg(windows)]
+            crate::windows::apply_gnome_settings();
             let app = self.obj();
             app.setup_actions();
             app.setup_accels();

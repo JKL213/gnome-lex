@@ -1,15 +1,16 @@
 # Linux-Pakete und GitHub Releases
 
-Der Workflow `Linux-Pakete` baut bei Pushes auf `main`, bei Versions-Tags
+Der Workflow `Pakete` baut bei Pushes auf `main`, bei Versions-Tags
 und bei manuellem Start ein Flatpak, ein RPM für Fedora 44 (x86_64) und
-ein DEB für Ubuntu 26.04 (amd64). Reine Website-Änderungen auf `main`
+ein DEB für Ubuntu 26.04 (amd64), dazu das Windows-Paket als ZIP (siehe
+[WINDOWS.md](WINDOWS.md)). Reine Website-Änderungen auf `main`
 sind ausgenommen. Die Dateien stehen im jeweiligen Actions-Lauf als
 Artefakte bereit.
 
 Ein Tag muss exakt dem Inhalt von `VERSION` entsprechen. Für einen
-solchen Tag wartet der Release-Job auf alle drei Builds und die
+solchen Tag wartet der Release-Job auf alle vier Builds und die
 Installationsprüfungen der nativen Pakete. Dann veröffentlicht er die
-drei Dateien gemeinsam als direkte Downloads unter **Releases → Assets**
+Dateien gemeinsam als direkte Downloads unter **Releases → Assets**
 im GitHub-Pre-release. Ein Push auf `main` allein erstellt kein Release.
 
 Die nativen Pakete sind unsigniert. Nach dem Download im entsprechenden

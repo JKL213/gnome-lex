@@ -71,3 +71,9 @@ meson install -C _build
 Voraussetzungen (nativ): Rust ≥ 1.92, GLib ≥ 2.88, GTK ≥ 4.22, libadwaita ≥ 1.9,
 libsoup ≥ 3.6, blueprint-compiler 0.20, Meson ≥ 1.0, Gettext. Einrichtung unter
 Fedora KDE: siehe [docs/SETUP-FEDORA-KDE.md](docs/SETUP-FEDORA-KDE.md).
+
+### Windows
+
+Für Windows gibt es ein eigenständiges Paket: ein Ordner mit `bin\gesetze.exe`, allen DLLs (GTK, libadwaita, libsoup …), Symbolen, Übersetzungen und den Schriften, die auch unter GNOME verwendet werden. Auf dem Zielrechner muss nichts installiert sein, und die App sieht aus wie unter Linux. Der Ordner kann direkt weitergegeben oder in einen Installer gepackt werden. Bei Versionstags liegt er als ZIP im Pre-Release.
+
+Windows-Builds entstehen ausschließlich auf GitHub im Workflow `Pakete` (Job `windows`, MSYS2 UCRT64): Er baut das Paket, führt die Tests unter Windows aus, prüft den Start der gebündelten EXE und stellt das ZIP als Artefakt `gesetze-windows` bereit. Einen Build für einen beliebigen Branch startet **Actions → Pakete → Run workflow**. Details zum Paketaufbau, zum Aussehen und zum Installer: [docs/WINDOWS.md](docs/WINDOWS.md).
