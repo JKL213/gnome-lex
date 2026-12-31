@@ -161,16 +161,23 @@ jobs:
         run: |
           (cd macos && sha256sum -c Gesetze-macOS-arm64.zip.sha256)
           mv macos/Gesetze-macOS-arm64.zip "macos/gesetze-${GITHUB_REF_NAME}-macos-arm64.zip"
-          find . -type f \( -name '*.flatpak' -o -name '*.rpm' -o -name '*.deb' -o -name '*.zip' \) -exec sha256sum {} + | sed 's|  .*/|  |' > SHA256SUMS
+          # GitHub ersetzt Tilden in Downloadnamen. Vor dem Prüfsummenlauf vereinheitlichen.
+          mkdir dist
+          while IFS= read -r -d '' package; do
+            name=$(basename "$package" | tr '~' '.')
+            mv "$package" "dist/$name"
+          done < <(find gesetze-* macos -type f \( -name '*.flatpak' -o -name '*.rpm' -o -name '*.deb' -o -name '*.zip' \) -print0)
+          cd dist
+          sha256sum *.flatpak *.rpm *.deb *.zip > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 5
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            packages/SHA256SUMS
-            packages/**/*.flatpak
-            packages/**/*.rpm
-            packages/**/*.deb
-            packages/**/*.zip
+            packages/dist/SHA256SUMS
+            packages/dist/*.flatpak
+            packages/dist/*.rpm
+            packages/dist/*.deb
+            packages/dist/*.zip
           fail_on_unmatched_files: true
           body: |
             Testversion für Linux (x86_64), Windows (x86_64) und macOS ab 15 (Apple Silicon).
