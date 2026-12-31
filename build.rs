@@ -110,7 +110,7 @@ fn compile_blueprints(ui_dir: &Path, out_ui_dir: &Path) {
         println!("cargo:rerun-if-changed={}", p.display());
     }
     let compiler = env::var("BLUEPRINT_COMPILER").unwrap_or_else(|_| "blueprint-compiler".into());
-    let status = Command::new(&compiler)
+    let status = blueprint_command(&compiler)
         .arg("batch-compile")
         .arg(out_ui_dir)
         .arg(ui_dir)
@@ -120,6 +120,28 @@ fn compile_blueprints(ui_dir: &Path, out_ui_dir: &Path) {
             panic!("blueprint-compiler ({compiler}) konnte nicht gestartet werden: {e}")
         });
     assert!(status.success(), "blueprint-compiler ist fehlgeschlagen");
+}
+
+/// Aufruf des Blueprint-Compilers. Unter Windows (MSYS2) ist er ein
+/// Python-Skript ohne `.exe`, das der Prozessstart von Windows nicht
+/// ausführen kann; dort wird das Skript im Suchpfad gesucht und an
+/// `python3` (im UTF-8-Modus) übergeben.
+fn blueprint_command(compiler: &str) -> Command {
+    if cfg!(windows) {
+        let script = env::var_os("PATH").and_then(|path| {
+            env::split_paths(&path)
+                .map(|dir| dir.join(compiler))
+                .find(|candidate| candidate.is_file())
+        });
+        if let Some(script) = script {
+            let mut command = Command::new("python3");
+            // Sonst liest Python die Blueprint-Dateien in der ANSI-Codepage
+            // statt als UTF-8 und scheitert an Umlauten.
+            command.env("PYTHONUTF8", "1").arg(script);
+            return command;
+        }
+    }
+    Command::new(compiler)
 }
 
 fn compile_resources(data_dir: &Path, out_dir: &Path) {

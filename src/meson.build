@@ -29,6 +29,7 @@ rust_sources = files(
   'model/mod.rs',
   'refs/mod.rs',
   'remote.rs',
+  'versions/mod.rs',
   'widgets/mod.rs',
 )
 

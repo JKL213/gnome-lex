@@ -6,7 +6,8 @@ Hinweise für KI-Agenten und Mitwirkende, die an diesem Repository arbeiten.
 
 GNOME-Desktop-Anwendung zum Lesen und Annotieren deutscher Bundesgesetze
 (zunächst BGB), ergänzt um einen Karteikarten-Modus zum Lernen (Import von
-Anki-Paketen). Rust, GTK 4, libadwaita, Blueprint, Meson, Flatpak.
+Anki-Paketen) und einen Änderungen-Modus, der die Fassungen eines Gesetzes
+wie eine Versionsverwaltung vergleicht. Rust, GTK 4, libadwaita, Blueprint, Meson, Flatpak.
 App-ID: `org.gnomelex.Gesetze`. Binärname: `gesetze`.
 
 ## Harte Regeln
@@ -63,6 +64,7 @@ bekommen einen Test.
 | `src/model/`     | Block-Modell des Normtexts, GObject-Datenobjekte        |
 | `src/refs/`      | Erkennung von Normverweisen                             |
 | `src/cards/`     | Karteikarten: Anki-Import, Vorlagen, HTML, Lernkartei   |
+| `src/versions/`  | Fassungsvergleich: Zeilen- und Wortvergleich, Graph     |
 | `src/mcp/`       | MCP-Server (`gesetze mcp`), siehe `docs/MCP.md`         |
 | `src/remote.rs`  | D-Bus-Fernsteuerung des Fensters durch den MCP-Server   |
 | `src/widgets/`   | Eigene Widgets                                          |

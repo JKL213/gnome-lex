@@ -75,6 +75,11 @@ template $LexPreferences : Adw.PreferencesDialog {
         title: _("Beim Start auf neue Fassungen prüfen");
         subtitle: _("Höchstens einmal täglich; lädt die Archive von gesetze-im-internet.de");
       }
+
+      Adw.ComboRow retention_row {
+        title: _("Änderungen aufbewahren");
+        subtitle: _("Wie lange der Vergleich zwischen den Fassungen zurückreicht");
+      }
     }
   }
 }

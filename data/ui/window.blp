@@ -40,7 +40,8 @@ template $LexWindow : Adw.ApplicationWindow {
     child: Box {
       orientation: horizontal;
 
-      // Modusleiste am linken Rand: Gesetze lesen oder Karteikarten lernen.
+      // Modusleiste am linken Rand: Gesetze lesen, Karteikarten lernen oder
+      // Änderungen zwischen den Fassungen vergleichen.
       // Bei Schmalbreite übernimmt die Leiste am unteren Rand.
       WindowHandle mode_rail {
         styles [
@@ -121,6 +122,36 @@ template $LexWindow : Adw.ApplicationWindow {
                 styles [
                   "mode-badge",
                   "numeric",
+                ]
+              }
+            };
+          }
+
+          ToggleButton {
+            tooltip-text: _("Änderungen (Alt+3)");
+            action-name: "win.mode";
+            action-target: "'changes'";
+            focus-on-click: false;
+
+            styles [
+              "flat",
+              "mode-button",
+            ]
+
+            child: Box {
+              orientation: vertical;
+              spacing: 3;
+
+              Image {
+                icon-name: "commit-graph-symbolic";
+                pixel-size: 22;
+              }
+
+              Label {
+                label: C_("Modus", "Änderungen");
+
+                styles [
+                  "mode-label",
                 ]
               }
             };
@@ -404,6 +435,14 @@ template $LexWindow : Adw.ApplicationWindow {
             icon-name: "index-cards-symbolic";
 
             child: $LexFlashcards flashcards {};
+          }
+
+          Adw.ViewStackPage {
+            name: "changes";
+            title: C_("Modus", "Änderungen");
+            icon-name: "commit-graph-symbolic";
+
+            child: $LexChanges changes {};
           }
         };
 

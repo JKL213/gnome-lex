@@ -24,8 +24,8 @@ use crate::remote::{OpenIn, Request};
 use crate::settings;
 use crate::widgets::download_center::PendingUpdate;
 use crate::widgets::{
-    norm_view::AnnotationEvent, reader::PaneInfo, LexDownloadCenter, LexFlashcards, LexJumpBar,
-    LexOutlineRow, LexReader, Outline, ReaderState, TabsState,
+    norm_view::AnnotationEvent, reader::PaneInfo, LexChanges, LexDownloadCenter, LexFlashcards,
+    LexJumpBar, LexOutlineRow, LexReader, Outline, ReaderState, TabsState,
 };
 
 /// Mindestabstand zwischen zwei automatischen Aktualisierungsprüfungen.
@@ -68,11 +68,14 @@ mod imp {
         /// Abschnitt des Hauptmenüs mit Prüfung und Download-Center.
         #[template_child]
         pub updates_section: TemplateChild<gio::Menu>,
-        /// Modus: „laws“ (Gesetze) oder „cards“ (Karteikarten).
+        /// Modus: „laws“ (Gesetze), „cards“ (Karteikarten) oder „changes“
+        /// (Fassungsvergleich).
         #[template_child]
         pub mode_stack: TemplateChild<adw::ViewStack>,
         #[template_child]
         pub flashcards: TemplateChild<LexFlashcards>,
+        #[template_child]
+        pub changes: TemplateChild<LexChanges>,
         #[template_child]
         pub cards_badge: TemplateChild<gtk::Label>,
         #[template_child]
@@ -162,6 +165,7 @@ mod imp {
             LexOutlineRow::ensure_type();
             LexJumpBar::ensure_type();
             LexFlashcards::ensure_type();
+            LexChanges::ensure_type();
             klass.bind_template();
         }
 
@@ -390,7 +394,8 @@ impl LexWindow {
         let clear_history = gio::ActionEntry::builder("clear-history")
             .activate(|win: &Self, _, _| win.clear_history())
             .build();
-        // Modus der Anwendung: „laws“ oder „cards“ (Modusleiste, Alt+1/Alt+2).
+        // Modus der Anwendung: „laws“, „cards“ oder „changes“ (Modusleiste,
+        // Alt+1 bis Alt+3).
         let mode = gio::ActionEntry::builder("mode")
             .parameter_type(Some(&String::static_variant_type()))
             .state("laws".to_variant())
@@ -420,7 +425,22 @@ impl LexWindow {
                 }
             })
             .build();
+        // Nur für Tests: Befehl an den Änderungen-Modus („select 1“, „scope
+        // range“, „next“ …) oder „import <Slug> <Datei>“, das eine lokale
+        // XML- oder Zip-Datei als neue Fassung einspielt.
+        let changes_test = gio::ActionEntry::builder("changes-test")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|win: &Self, _, param| {
+                if let Some(cmd) = param.and_then(|p| p.get::<String>()) {
+                    match cmd.strip_prefix("import ") {
+                        Some(rest) => win.import_local_version(rest),
+                        None => win.imp().changes.test_command(&cmd),
+                    }
+                }
+            })
+            .build();
         self.add_action_entries([
+            changes_test,
             download,
             check,
             prev,
@@ -460,9 +480,9 @@ impl LexWindow {
         let busy = imp.busy.get();
         let installed = !imp.laws.borrow().is_empty();
         let reader = self.reader();
-        // Im Karteikarten-Modus ruhen die Aktionen der Leseansicht, damit
-        // ihre Tastenkürzel dort nichts Unsichtbares auslösen.
-        let laws = !self.cards_mode();
+        // Außerhalb des Gesetze-Modus ruhen die Aktionen der Leseansicht,
+        // damit ihre Tastenkürzel dort nichts Unsichtbares auslösen.
+        let laws = self.laws_mode();
         let showing = laws && installed && !busy && reader.active_norm_id().is_some();
         let split = reader.split();
         for (name, enabled) in [
@@ -666,7 +686,7 @@ impl LexWindow {
                     || f.downcast_ref::<gtk::TextView>()
                         .is_some_and(|tv| tv.is_editable())
             });
-            if in_entry || win.cards_mode() {
+            if in_entry || !win.laws_mode() {
                 return glib::Propagation::Proceed;
             }
             if win
@@ -684,21 +704,66 @@ impl LexWindow {
     }
 
     // ------------------------------------------------------------------
-    // Modus: Gesetze oder Karteikarten
+    // Modus: Gesetze, Karteikarten oder Änderungen
     // ------------------------------------------------------------------
 
-    fn cards_mode(&self) -> bool {
-        self.imp().mode_stack.visible_child_name().as_deref() == Some("cards")
+    /// Name des sichtbaren Modus.
+    fn mode(&self) -> String {
+        self.imp()
+            .mode_stack
+            .visible_child_name()
+            .map_or_else(|| "laws".to_owned(), |name| name.to_string())
     }
 
-    /// Wechselt den Modus („laws“ oder „cards“).
+    fn laws_mode(&self) -> bool {
+        self.mode() == "laws"
+    }
+
+    /// Wechselt den Modus („laws“, „cards“ oder „changes“).
     fn set_mode(&self, mode: &str) {
-        if matches!(mode, "laws" | "cards") {
+        if matches!(mode, "laws" | "cards" | "changes") {
             self.imp().mode_stack.set_visible_child_name(mode);
         }
     }
 
-    /// Verbindet Modusleiste, Einstellung und Karteikarten-Modus.
+    /// Nur für Tests: spielt eine lokale Datei („<Slug> <Pfad>“, XML oder
+    /// Zip) als neue Fassung des Gesetzes ein, ohne Netzzugriff.
+    fn import_local_version(&self, spec: &str) {
+        let Some((slug, file)) = spec.trim().split_once(' ') else {
+            return;
+        };
+        let (slug, file) = (slug.to_owned(), file.trim().to_owned());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                let path = Database::default_path();
+                let law = slug.clone();
+                let result = gio::spawn_blocking(move || -> Result<(), ImportError> {
+                    let bytes =
+                        std::fs::read(&file).map_err(|e| ImportError::Zip(e.to_string()))?;
+                    let xml = if file.ends_with(".zip") {
+                        importer::extract_xml(&bytes)?
+                    } else {
+                        String::from_utf8_lossy(&bytes).into_owned()
+                    };
+                    importer::import_xml(&path, &law, &xml).map(|_| ())
+                })
+                .await;
+                match result {
+                    Ok(Ok(())) => {
+                        if let Err(err) = win.remote_law_imported(&slug).await {
+                            log::warn!("Testimport {slug}: {err}");
+                        }
+                    }
+                    Ok(Err(err)) => log::warn!("Testimport {slug} fehlgeschlagen: {err}"),
+                    Err(_) => log::warn!("Testimport {slug} abgebrochen"),
+                }
+            }
+        ));
+    }
+
+    /// Verbindet Modusleiste, Einstellung, Karteikarten und Änderungen.
     fn setup_modes(&self) {
         let imp = self.imp();
         imp.mode_stack
@@ -723,11 +788,21 @@ impl LexWindow {
                         }
                     }
                     win.update_actions();
-                    if mode == "cards" {
-                        win.imp().flashcards.focus_study();
+                    match mode.as_str() {
+                        "cards" => win.imp().flashcards.focus_study(),
+                        "changes" => win.imp().changes.focus_list(),
+                        _ => {}
                     }
                 }
             ));
+        imp.changes.connect_open(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |slug, enbez| {
+                win.set_mode("laws");
+                win.open_favorite(slug, enbez);
+            }
+        ));
         imp.flashcards.connect_navigate(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -756,8 +831,9 @@ impl LexWindow {
             }
         ));
         imp.flashcards.refresh();
-        if self.settings().string("mode") == "cards" {
-            self.set_mode("cards");
+        let mode = self.settings().string("mode");
+        if mode != "laws" {
+            self.set_mode(&mode);
         }
     }
 
@@ -1296,6 +1372,8 @@ impl LexWindow {
             .retain(|p| imp.laws.borrow().iter().any(|l| l.slug == p.slug));
         self.refresh_update_menu();
         self.refresh_download_center();
+        // Nach jedem Import kann eine neue Fassung dazugekommen sein.
+        imp.changes.refresh();
         let chosen = imp.laws.borrow().get(index as usize).cloned();
         match chosen {
             Some(law) if law.slug != previous || law.id != imp.outline_law.get() => {
@@ -2133,7 +2211,7 @@ impl LexWindow {
             .collect();
         json!({
             "running": true,
-            "mode": if self.cards_mode() { "cards" } else { "laws" },
+            "mode": self.mode(),
             "tabs": tabs,
         })
     }

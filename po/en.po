@@ -27,7 +27,8 @@ msgstr "Read and annotate German federal law"
 
 #: data/org.gnomelex.Gesetze.desktop.in:9
 msgid "Gesetz;BGB;Recht;Norm;Paragraph;Karteikarten;Lernen;"
-msgstr "law;BGB;legal;statute;provision;section;Gesetz;flashcards;study;learn;Karteikarten;"
+msgstr ""
+"law;BGB;legal;statute;provision;section;Gesetz;flashcards;study;learn;Karteikarten;"
 
 #: data/org.gnomelex.Gesetze.metainfo.xml.in:9
 msgid ""
@@ -36,10 +37,10 @@ msgid ""
 "Verweisen. Textstellen lassen sich markieren, mit Notizen versehen und als "
 "Lesezeichen ablegen."
 msgstr ""
-"Gesetze shows the text of the Bürgerliches Gesetzbuch (BGB) from the "
-"official source gesetze-im-internet.de with an outline, full-text search and "
-"clickable cross-references. Passages can be highlighted, annotated with "
-"notes and bookmarked."
+"Gesetze shows the text of the Bürgerliches Gesetzbuch (BGB) from the official"
+" source gesetze-im-internet.de with an outline, full-text search and "
+"clickable cross-references. Passages can be highlighted, annotated with notes"
+" and bookmarked."
 
 #: data/org.gnomelex.Gesetze.metainfo.xml.in:15
 msgid ""
@@ -51,23 +52,118 @@ msgstr ""
 "principle of a card index. Citations on the cards lead straight to the text "
 "of the law."
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:25
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:20
+msgid ""
+"Der Änderungen-Modus vergleicht die Fassungen eines Gesetzes wie eine "
+"Versionsverwaltung: Ein Graph zeigt die eingespielten Fassungen, der "
+"Vergleich Norm für Norm, welche Wörter entfallen und welche neu sind."
+msgstr ""
+"The Changes mode compares the versions of a law like a version control "
+"system: a graph shows the imported versions, and the comparison shows "
+"provision by provision which words were removed and which are new."
+
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:30
 msgid "Gnome Lex"
 msgstr "Gnome Lex"
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:43
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:48
+msgid ""
+"Neuer Änderungen-Modus: Die Fassungen eines Gesetzes lassen sich wie in einer"
+" Versionsverwaltung vergleichen, mit einem Graphen der eingespielten "
+"Fassungen und einem Vergleich Norm für Norm. Die Änderungen werden ein Jahr "
+"aufbewahrt; die Dauer ist einstellbar."
+msgstr ""
+"New Changes mode: the versions of a law can be compared as in a version "
+"control system, with a graph of the imported versions and a comparison "
+"provision by provision. Changes are kept for one year; the period is "
+"configurable."
+
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:53
 msgid ""
 "KI-Agenten können Gesetze öffnen, lesen und durchsuchen sowie Notizen und "
 "Karteikarten anlegen (MCP-Server). Paragraphen des EGBGB sind jetzt über "
 "ihren Artikel eindeutig bezeichnet."
 msgstr ""
-"AI agents can open, read and search laws and create notes and flashcards "
-"(MCP server). Sections of the EGBGB are now uniquely identified by their "
-"article."
+"AI agents can open, read and search laws and create notes and flashcards (MCP"
+" server). Sections of the EGBGB are now uniquely identified by their article."
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:48
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:58
 msgid "Erste Version: BGB lesen, suchen, verweisen, annotieren."
 msgstr "First release: read, search, cross-reference and annotate the BGB."
+
+#: data/ui/changes.blp:30 data/ui/changes.blp:68
+msgid "Änderungen"
+msgstr "Changes"
+
+#: data/ui/changes.blp:36 data/ui/changes.blp:84 data/ui/flashcards.blp:25
+#: data/ui/window.blp:185 data/ui/window.blp:215 data/ui/window.blp:250
+#: data/ui/window.blp:383
+msgid "Hauptmenü"
+msgstr "Main menu"
+
+#: data/ui/changes.blp:43
+msgid "Noch keine Änderungen"
+msgstr "No Changes Yet"
+
+#: data/ui/changes.blp:46 data/ui/changes.blp:77
+msgid "Nach neuen Fassungen suchen"
+msgstr "Check for New Versions"
+
+#: data/ui/changes.blp:96
+msgid "Fassungen"
+msgstr "Versions"
+
+#: data/ui/changes.blp:121
+msgid "Vergleich"
+msgstr "Comparison"
+
+#: data/ui/changes.blp:137
+msgid "Vorherige geänderte Norm (K)"
+msgstr "Previous changed provision (K)"
+
+#: data/ui/changes.blp:143
+msgid "Nächste geänderte Norm (J)"
+msgstr "Next changed provision (J)"
+
+#: data/ui/changes.blp:159
+msgid ""
+"Nur die gewählte Fassung oder alle Änderungen des Gesetzes im aufbewahrten "
+"Zeitraum"
+msgstr ""
+"Only the selected version, or all changes to the law within the retention "
+"period"
+
+#: data/ui/changes.blp:163
+msgid "Diese Fassung"
+msgstr "This Version"
+
+#: data/ui/changes.blp:168
+msgid "Gesamter Zeitraum"
+msgstr "Whole Period"
+
+#: data/ui/changes.blp:200 data/ui/window.blp:495
+msgid "Auf _Aktualisierung prüfen"
+msgstr "Check for _Updates"
+
+#: data/ui/changes.blp:205 data/ui/window.blp:499
+msgid "Gesetze _herunterladen …"
+msgstr "_Download Laws …"
+
+#: data/ui/changes.blp:212 data/ui/flashcards.blp:323 data/ui/window.blp:505
+msgid "_Einstellungen"
+msgstr "_Preferences"
+
+#: data/ui/changes.blp:217 data/ui/flashcards.blp:328 data/ui/window.blp:509
+msgid "_Tastenkürzel"
+msgstr "_Keyboard Shortcuts"
+
+#: data/ui/changes.blp:222 data/ui/flashcards.blp:333 data/ui/window.blp:513
+msgid "_Info zu Gesetze"
+msgstr "_About Gesetze"
+
+#: data/ui/changes.blp:227 data/ui/flashcards.blp:338 data/ui/window.blp:517
+msgid "_Beenden"
+msgstr "_Quit"
 
 #: data/ui/download_center.blp:7
 msgid "Gesetze herunterladen"
@@ -102,8 +198,8 @@ msgid ""
 "Bundesrecht von gesetze-im-internet.de und nichtamtliche Fassungen des "
 "Landesrechts. Die Texte werden lokal gespeichert."
 msgstr ""
-"Federal law from gesetze-im-internet.de and unofficial versions of state "
-"law. The texts are stored locally."
+"Federal law from gesetze-im-internet.de and unofficial versions of state law."
+" The texts are stored locally."
 
 #: data/ui/download_center.blp:55
 msgid "Bundesrecht"
@@ -125,18 +221,13 @@ msgstr "North Rhine-Westphalia"
 msgid "Sachsen"
 msgstr "Saxony"
 
-#: data/ui/flashcards.blp:9 data/ui/window.blp:403
+#: data/ui/flashcards.blp:9 data/ui/window.blp:434
 msgid "Karteikarten"
 msgstr "Flashcards"
 
 #: data/ui/flashcards.blp:18 data/ui/flashcards.blp:42
 msgid "Anki-Paket importieren …"
 msgstr "Import Anki Package…"
-
-#: data/ui/flashcards.blp:25 data/ui/window.blp:154 data/ui/window.blp:184
-#: data/ui/window.blp:219 data/ui/window.blp:352
-msgid "Hauptmenü"
-msgstr "Main menu"
 
 #: data/ui/flashcards.blp:38
 msgid "Noch keine Karteikarten"
@@ -209,22 +300,6 @@ msgstr "Browse All Cards"
 #: data/ui/flashcards.blp:316
 msgid "Anki-Paket _importieren …"
 msgstr "_Import Anki Package…"
-
-#: data/ui/flashcards.blp:323 data/ui/window.blp:466
-msgid "_Einstellungen"
-msgstr "_Preferences"
-
-#: data/ui/flashcards.blp:328 data/ui/window.blp:470
-msgid "_Tastenkürzel"
-msgstr "_Keyboard Shortcuts"
-
-#: data/ui/flashcards.blp:333 data/ui/window.blp:474
-msgid "_Info zu Gesetze"
-msgstr "_About Gesetze"
-
-#: data/ui/flashcards.blp:338 data/ui/window.blp:478
-msgid "_Beenden"
-msgstr "_Quit"
 
 #: data/ui/flashcards.blp:347
 msgid "Fällige Karten _lernen"
@@ -319,223 +394,244 @@ msgstr "Check for new versions at startup"
 msgid "Höchstens einmal täglich; lädt die Archive von gesetze-im-internet.de"
 msgstr "At most once a day; downloads the archives from gesetze-im-internet.de"
 
-#: data/ui/window.blp:55
+#: data/ui/preferences.blp:80
+msgid "Änderungen aufbewahren"
+msgstr "Keep changes for"
+
+#: data/ui/preferences.blp:81
+msgid "Wie lange der Vergleich zwischen den Fassungen zurückreicht"
+msgstr "How far back the comparison between versions reaches"
+
+#: data/ui/window.blp:56
 msgid "Gesetze (Alt+1)"
 msgstr "Laws (Alt+1)"
 
-#: data/ui/window.blp:75 data/ui/window.blp:139
+#: data/ui/window.blp:76 data/ui/window.blp:170
 msgctxt "Modus"
 msgid "Gesetze"
 msgstr "Laws"
 
-#: data/ui/window.blp:85
+#: data/ui/window.blp:86
 msgid "Karteikarten (Alt+2)"
 msgstr "Flashcards (Alt+2)"
 
-#: data/ui/window.blp:106
+#: data/ui/window.blp:107
 msgid "Karten"
 msgstr "Cards"
 
-#: data/ui/window.blp:162
+#: data/ui/window.blp:131
+msgid "Änderungen (Alt+3)"
+msgstr "Changes (Alt+3)"
+
+#: data/ui/window.blp:151 data/ui/window.blp:442
+msgctxt "Modus"
+msgid "Änderungen"
+msgstr "Changes"
+
+#: data/ui/window.blp:193
 msgid "Kein Gesetz geladen"
 msgstr "No law loaded"
 
-#: data/ui/window.blp:163
+#: data/ui/window.blp:194
 msgid ""
 "Gesetze werden einmalig von gesetze-im-internet.de heruntergeladen und lokal "
 "gespeichert."
 msgstr ""
 "Laws are downloaded once from gesetze-im-internet.de and stored locally."
 
-#: data/ui/window.blp:190
+#: data/ui/window.blp:221
 msgid "Lade herunter …"
 msgstr "Downloading …"
 
-#: data/ui/window.blp:205 data/ui/window.blp:228
+#: data/ui/window.blp:236 data/ui/window.blp:259
 msgid "Gliederung"
 msgstr "Outline"
 
-#: data/ui/window.blp:213
+#: data/ui/window.blp:244
 msgid "Gesetz der Gliederung"
 msgstr "Law shown in the outline"
 
-#: data/ui/window.blp:244
+#: data/ui/window.blp:275
 msgid "Favoriten"
 msgstr "Favorites"
 
-#: data/ui/window.blp:279
+#: data/ui/window.blp:310
 msgid "Norm"
 msgstr "Provision"
 
-#: data/ui/window.blp:297
+#: data/ui/window.blp:328
 msgid "Vorherige Norm (Alt+Bild↑)"
 msgstr "Previous provision (Alt+PgUp)"
 
-#: data/ui/window.blp:303
+#: data/ui/window.blp:334
 msgid "Nächste Norm (Alt+Bild↓)"
 msgstr "Next provision (Alt+PgDn)"
 
-#: data/ui/window.blp:311
+#: data/ui/window.blp:342
 msgid "Zuletzt gelesene Normen"
 msgstr "Recently read provisions"
 
-#: data/ui/window.blp:332
+#: data/ui/window.blp:363
 msgid "Verlauf leeren"
 msgstr "Clear history"
 
-#: data/ui/window.blp:360
+#: data/ui/window.blp:391
 msgid "Favorit (Strg+D)"
 msgstr "Favorite (Ctrl+D)"
 
-#: data/ui/window.blp:367
+#: data/ui/window.blp:398
 msgid "Geteilte Ansicht (Strg+Umschalt+D)"
 msgstr "Split view (Ctrl+Shift+D)"
 
-#: data/ui/window.blp:374
+#: data/ui/window.blp:405
 msgid "Tab-Übersicht (Strg+Umschalt+O)"
 msgstr "Tab overview (Ctrl+Shift+O)"
 
-#: data/ui/window.blp:381
+#: data/ui/window.blp:412
 msgid "Neuer Tab (Strg+T)"
 msgstr "New tab (Ctrl+T)"
 
-#: data/ui/window.blp:422
+#: data/ui/window.blp:461
 msgid "_Springen …"
 msgstr "_Jump to …"
 
-#: data/ui/window.blp:426
+#: data/ui/window.blp:465
 msgid "Neuer _Tab"
 msgstr "New _Tab"
 
-#: data/ui/window.blp:430
+#: data/ui/window.blp:469
 msgid "_Geteilte Ansicht"
 msgstr "Split _View"
 
-#: data/ui/window.blp:434
+#: data/ui/window.blp:473
 msgid "_Favorit"
 msgstr "_Favorite"
 
-#: data/ui/window.blp:440
+#: data/ui/window.blp:479
 msgid "Schrift ver_größern"
 msgstr "Zoom _In"
 
-#: data/ui/window.blp:444
+#: data/ui/window.blp:483
 msgid "Schrift ver_kleinern"
 msgstr "Zoom _Out"
 
-#: data/ui/window.blp:448
+#: data/ui/window.blp:487
 msgid "Schriftgröße _zurücksetzen"
 msgstr "_Reset Zoom"
 
-#: data/ui/window.blp:456
-msgid "Auf _Aktualisierung prüfen"
-msgstr "Check for _Updates"
-
-#: data/ui/window.blp:460
-msgid "Gesetze _herunterladen …"
-msgstr "_Download Laws …"
-
-#: src/application.rs:218
+#: src/application.rs:221
 msgid "Navigation"
 msgstr "Navigation"
 
-#: src/application.rs:221
+#: src/application.rs:224
 msgid "Springen (Sprungleiste)"
 msgstr "Jump to (jump bar)"
 
-#: src/application.rs:224
+#: src/application.rs:227
 msgid "Vorherige Norm"
 msgstr "Previous provision"
 
-#: src/application.rs:225
+#: src/application.rs:228
 msgid "Nächste Norm"
 msgstr "Next provision"
 
-#: src/application.rs:226
+#: src/application.rs:229
 msgid "Favorit setzen oder entfernen"
 msgstr "Add or remove favorite"
 
-#: src/application.rs:230
+#: src/application.rs:233
 msgid "Ansicht"
 msgstr "View"
 
-#: src/application.rs:232
+#: src/application.rs:235
 msgid "Geteilte Ansicht"
 msgstr "Split view"
 
-#: src/application.rs:233
+#: src/application.rs:236
 msgid "Zwischen den Ansichten wechseln"
 msgstr "Switch between the panes"
 
-#: src/application.rs:234 src/window.rs:1561 src/window.rs:1650
+#: src/application.rs:237 src/window.rs:1639 src/window.rs:1728
 msgid "Neuer Tab"
 msgstr "New tab"
 
-#: src/application.rs:235
+#: src/application.rs:238
 msgid "Tab schließen"
 msgstr "Close tab"
 
-#: src/application.rs:237
+#: src/application.rs:240
 msgid "Nächster / vorheriger Tab"
 msgstr "Next / previous tab"
 
-#: src/application.rs:240
+#: src/application.rs:243
 msgid "Tab-Übersicht"
 msgstr "Tab overview"
 
-#: src/application.rs:246
+#: src/application.rs:249
 msgid "Karte umdrehen"
 msgstr "Flip card"
 
-#: src/application.rs:247
+#: src/application.rs:250
 msgid "Gewusst (ein Fach weiter)"
 msgstr "Knew it (on to the next box)"
 
-#: src/application.rs:248
+#: src/application.rs:251
 msgid "Nicht gewusst (zurück in Fach 1)"
 msgstr "Didn’t know (back to box 1)"
 
-#: src/application.rs:250
+#: src/application.rs:253
 msgid "Beim Durchblättern: nächste / vorherige Karte"
 msgstr "While browsing: next / previous card"
 
-#: src/application.rs:256
+#: src/application.rs:261
+msgid "Nächste geänderte Norm"
+msgstr "Next changed provision"
+
+#: src/application.rs:262
+msgid "Vorherige geänderte Norm"
+msgstr "Previous changed provision"
+
+#: src/application.rs:266
 msgid "Schrift"
 msgstr "Font"
 
-#: src/application.rs:258
+#: src/application.rs:268
 msgid "Vergrößern"
 msgstr "Zoom in"
 
-#: src/application.rs:259
+#: src/application.rs:269
 msgid "Verkleinern"
 msgstr "Zoom out"
 
-#: src/application.rs:260
+#: src/application.rs:270
 msgid "Zurücksetzen"
 msgstr "Reset"
 
-#: src/application.rs:264
+#: src/application.rs:274
 msgid "Allgemein"
 msgstr "General"
 
-#: src/application.rs:266
+#: src/application.rs:276
 msgid "Modus Gesetze"
 msgstr "Laws mode"
 
-#: src/application.rs:267
+#: src/application.rs:277
 msgid "Modus Karteikarten"
 msgstr "Flashcards mode"
 
-#: src/application.rs:269
+#: src/application.rs:278
+msgid "Modus Änderungen"
+msgstr "Changes mode"
+
+#: src/application.rs:280
 msgid "Tastenkürzel"
 msgstr "Keyboard shortcuts"
 
-#: src/application.rs:270
+#: src/application.rs:281
 msgid "Beenden"
 msgstr "Quit"
 
-#: src/application.rs:291
+#: src/application.rs:302
 msgid ""
 "Deutsche Bundesgesetze lesen und annotieren. Datenquelle: gesetze-im-"
 "internet.de"
@@ -582,12 +678,187 @@ msgstr "Pink"
 msgid "Orange"
 msgstr "Orange"
 
+#: src/widgets/changes.rs:33
+msgid "Unbegrenzt"
+msgstr "Forever"
+
+#: src/widgets/changes.rs:34
+msgid "3 Monate"
+msgstr "3 months"
+
+#: src/widgets/changes.rs:35
+msgid "6 Monate"
+msgstr "6 months"
+
+#: src/widgets/changes.rs:36
+msgid "1 Jahr"
+msgstr "1 year"
+
+#: src/widgets/changes.rs:37
+msgid "2 Jahre"
+msgstr "2 years"
+
+#: src/widgets/changes.rs:38
+msgid "{n} Tag"
+msgid_plural "{n} Tage"
+msgstr[0] "{n} day"
+msgstr[1] "{n} days"
+
+#: src/widgets/changes.rs:332
+msgid "Änderungen werden unbegrenzt aufbewahrt."
+msgstr "Changes are kept forever."
+
+#: src/widgets/changes.rs:334
+msgid "Änderungen werden {dauer} aufbewahrt."
+msgstr "Changes are kept for {dauer}."
+
+#: src/widgets/changes.rs:338
+msgid "{n} weiteres Gesetz ist seit dem Erstimport unverändert."
+msgid_plural "{n} weitere Gesetze sind seit dem Erstimport unverändert."
+msgstr[0] "{n} more law is unchanged since its first import."
+msgstr[1] "{n} more laws are unchanged since their first import."
+
+#: src/widgets/changes.rs:350
+msgid ""
+"Laden Sie zuerst ein Gesetz herunter. Sobald später eine neue Fassung "
+"eingespielt wird, zeigt diese Ansicht, was sich geändert hat."
+msgstr ""
+"Download a law first. As soon as a new version is imported later, this view "
+"shows what has changed."
+
+#: src/widgets/changes.rs:354
+msgid ""
+"Sobald eine neue Fassung eines Gesetzes eingespielt wird, zeigt diese Ansicht"
+" Norm für Norm, was sich geändert hat."
+msgstr ""
+"As soon as a new version of a law is imported, this view shows provision by "
+"provision what has changed."
+
+#: src/widgets/changes.rs:469
+msgid ""
+"Mit dieser Fassung beginnt die Aufzeichnung. Was sich danach geändert hat, "
+"zeigen die Fassungen darüber."
+msgstr ""
+"Recording starts with this version. The versions above show what has changed "
+"since."
+
+#: src/widgets/changes.rs:471
+msgid ""
+"Im aufbewahrten Zeitraum hat sich der Wortlaut dieses Gesetzes nicht "
+"geändert."
+msgstr "The wording of this law has not changed within the retention period."
+
+#: src/widgets/changes.rs:473
+msgid ""
+"Der Wortlaut der Normen ist unverändert; geändert hat sich nur der Stand-"
+"Vermerk."
+msgstr ""
+"The wording of the provisions is unchanged; only the status note has changed."
+
+#: src/widgets/changes.rs:541
+msgid "Alle Änderungen seit dem {datum}"
+msgstr "All changes since {datum}"
+
+#: src/widgets/changes.rs:559
+msgid "{n} Fassung"
+msgid_plural "{n} Fassungen"
+msgstr[0] "{n} version"
+msgstr[1] "{n} versions"
+
+#: src/widgets/changes.rs:562
+msgid "Stand: {stand}"
+msgstr "Status: {stand}"
+
+#: src/widgets/changes.rs:566
+msgid "eingespielt am {datum}"
+msgstr "imported on {datum}"
+
+#: src/widgets/changes.rs:571
+msgid "vorher: {stand}"
+msgstr "previously: {stand}"
+
+#: src/widgets/changes.rs:628
+msgid "{n} betroffene Norm"
+msgid_plural "{n} betroffene Normen"
+msgstr[0] "{n} affected provision"
+msgstr[1] "{n} affected provisions"
+
+#: src/widgets/changes.rs:727
+msgid "In der Leseansicht öffnen"
+msgstr "Open in reading view"
+
+#: src/widgets/changes.rs:746
+msgid "Überschrift"
+msgstr "Heading"
+
+#: src/widgets/changes.rs:773
+msgid "Absatz {n}"
+msgstr "Subsection {n}"
+
+#: src/widgets/changes.rs:780 src/widgets/norm_view.rs:1395
+msgid "Fußnoten"
+msgstr "Footnotes"
+
+#: src/widgets/changes.rs:794
+msgid "… {n} weitere Zeile"
+msgid_plural "… {n} weitere Zeilen"
+msgstr[0] "… {n} more line"
+msgstr[1] "… {n} more lines"
+
+#: src/widgets/changes.rs:1002
+msgid "Ausgangsfassung"
+msgstr "Initial version"
+
+#: src/widgets/changes.rs:1007
+msgid "Neue Fassung"
+msgstr "New version"
+
+#: src/widgets/changes.rs:1028
+msgid "{n} geändert"
+msgid_plural "{n} geändert"
+msgstr[0] "{n} modified"
+msgstr[1] "{n} modified"
+
+#: src/widgets/changes.rs:1034
+msgid "{n} neu"
+msgid_plural "{n} neu"
+msgstr[0] "{n} new"
+msgstr[1] "{n} new"
+
+#: src/widgets/changes.rs:1040
+msgid "{n} entfallen"
+msgid_plural "{n} entfallen"
+msgstr[0] "{n} removed"
+msgstr[1] "{n} removed"
+
+#: src/widgets/changes.rs:1048
+msgid "{n} Norm betroffen"
+msgid_plural "{n} Normen betroffen"
+msgstr[0] "{n} provision affected"
+msgstr[1] "{n} provisions affected"
+
+#: src/widgets/changes.rs:1094
+msgid "Eingefügte Wörter: {ins} · entfernte Wörter: {del}"
+msgstr "Words added: {ins} · words removed: {del}"
+
+#: src/widgets/changes.rs:1104
+msgid "Neu eingefügt"
+msgstr "Newly added"
+
+#: src/widgets/changes.rs:1105
+msgid "Entfallen"
+msgstr "Removed"
+
+#: src/widgets/changes.rs:1106
+msgid "Geändert"
+msgstr "Modified"
+
 #: src/widgets/download_center.rs:234
 msgid "{abbrev} · neue Fassung: {stand}"
 msgstr "{abbrev} · new version: {stand}"
 
 #: src/widgets/download_center.rs:237 src/widgets/download_center.rs:239
-#: src/window.rs:1220
+#: src/window.rs:1296
 msgid "Aktualisieren"
 msgstr "Update"
 
@@ -595,7 +866,7 @@ msgstr "Update"
 msgid "{abbrev} · nicht installiert"
 msgstr "{abbrev} · not installed"
 
-#: src/widgets/download_center.rs:242 src/window.rs:1813
+#: src/widgets/download_center.rs:242 src/window.rs:1891
 msgid "Herunterladen"
 msgstr "Download"
 
@@ -625,7 +896,7 @@ msgstr[1] "{n} decks"
 msgid "heute ist nichts fällig"
 msgstr "nothing is due today"
 
-#: src/widgets/flashcards.rs:438 src/window.rs:753
+#: src/widgets/flashcards.rs:438 src/window.rs:828
 msgid "{n} Karte heute fällig"
 msgid_plural "{n} Karten heute fällig"
 msgstr[0] "{n} card due today"
@@ -808,10 +1079,6 @@ msgstr "Reviewed every {n} days"
 msgid "Fach {n}"
 msgstr "Box {n}"
 
-#: src/widgets/norm_view.rs:1395
-msgid "Fußnoten"
-msgstr "Footnotes"
-
 #: src/widgets/norm_view.rs:1536
 msgid "Schema / Notiz"
 msgstr "Schema / note"
@@ -912,150 +1179,150 @@ msgstr "Open provision in new tab"
 msgid "Norm als Favorit"
 msgstr "Add provision to favorites"
 
-#: src/widgets/preferences.rs:150
+#: src/widgets/preferences.rs:187
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr "The new language takes effect after the next start."
 
-#: src/window.rs:563
+#: src/window.rs:583
 msgid "Verarbeite Gesetzestext und schreibe die Datenbank …"
 msgstr "Processing the law text and writing the database …"
 
-#: src/window.rs:593
+#: src/window.rs:613
 msgid "BGB herunterladen"
 msgstr "Download BGB"
 
-#: src/window.rs:596
+#: src/window.rs:616
 msgid "Bürgerliches Gesetzbuch von gesetze-im-internet.de laden"
 msgstr "Download the Bürgerliches Gesetzbuch from gesetze-im-internet.de"
 
-#: src/window.rs:604
+#: src/window.rs:624
 msgid "Weitere Gesetze …"
 msgstr "More laws …"
 
-#: src/window.rs:607
+#: src/window.rs:627
 msgid "Download-Center mit allen verfügbaren Gesetzen öffnen"
 msgstr "Open the download center with all available laws"
 
-#: src/window.rs:771
+#: src/window.rs:847
 msgid "Für Verweise aus Karteikarten muss das Gesetz heruntergeladen sein."
 msgstr "To follow citations from flashcards, the law must be downloaded."
 
-#: src/window.rs:821 src/window.rs:824
+#: src/window.rs:897 src/window.rs:900
 msgid "Datenbank konnte nicht geöffnet werden"
 msgstr "The database could not be opened"
 
-#: src/window.rs:865 src/window.rs:927
+#: src/window.rs:941 src/window.rs:1003
 msgid "Download fehlgeschlagen"
 msgstr "Download failed"
 
-#: src/window.rs:875
+#: src/window.rs:951
 msgid "Lade {name} herunter …"
 msgstr "Downloading {name} …"
 
-#: src/window.rs:977
+#: src/window.rs:1053
 msgid "{n} Gesetz aktualisiert: {laws}."
 msgid_plural "{n} Gesetze aktualisiert: {laws}."
 msgstr[0] "{n} law updated: {laws}."
 msgstr[1] "{n} laws updated: {laws}."
 
-#: src/window.rs:995
+#: src/window.rs:1071
 msgid "Fehlgeschlagen: {laws} ({error})."
 msgstr "Failed: {laws} ({error})."
 
-#: src/window.rs:1020
+#: src/window.rs:1096
 msgid "Prüfe auf Aktualisierung …"
 msgstr "Checking for updates …"
 
-#: src/window.rs:1072
+#: src/window.rs:1148
 msgid "Auf dem neuesten Stand: {laws}"
 msgstr "Up to date: {laws}"
 
-#: src/window.rs:1080
+#: src/window.rs:1156
 msgid "Aktualisierungsprüfung fehlgeschlagen"
 msgstr "Update check failed"
 
-#: src/window.rs:1086
+#: src/window.rs:1162
 msgid "Aktualisierungsprüfung fehlgeschlagen für {laws}"
 msgstr "Update check failed for {laws}"
 
-#: src/window.rs:1187
+#: src/window.rs:1263
 msgid "_Neue Fassung verfügbar …"
 msgid_plural "_Neue Fassungen verfügbar ({n}) …"
 msgstr[0] "_New Version Available …"
 msgstr[1] "_New Versions Available ({n}) …"
 
-#: src/window.rs:1216
+#: src/window.rs:1292
 msgid "Neue Fassung: {law}, {stand}"
 msgstr "New version: {law}, {stand}"
 
-#: src/window.rs:1230
+#: src/window.rs:1306
 msgid "Neue Fassung für {n} Gesetz: {laws}"
 msgid_plural "Neue Fassungen für {n} Gesetze: {laws}"
 msgstr[0] "New version for {n} law: {laws}"
 msgstr[1] "New versions for {n} laws: {laws}"
 
-#: src/window.rs:1238
+#: src/window.rs:1314
 msgid "Anzeigen"
 msgstr "Show"
 
-#: src/window.rs:1417 src/window.rs:1421
+#: src/window.rs:1495 src/window.rs:1499
 msgid "Gliederung konnte nicht geladen werden"
 msgstr "The outline could not be loaded"
 
-#: src/window.rs:1786
+#: src/window.rs:1864
 msgid "Verweis {label} wurde nicht gefunden."
 msgstr "Reference {label} was not found."
 
-#: src/window.rs:1809
+#: src/window.rs:1887
 msgid "{law} ist nicht installiert."
 msgstr "{law} is not installed."
 
-#: src/window.rs:1866
+#: src/window.rs:1944
 msgid "Annotation konnte nicht gespeichert werden"
 msgstr "The annotation could not be saved"
 
-#: src/window.rs:2148
+#: src/window.rs:2226
 msgid "Noch keine gelesenen Normen."
 msgstr "No provisions read yet."
 
-#: src/window.rs:2310 src/window.rs:2586
+#: src/window.rs:2388 src/window.rs:2664
 msgid "Norm {enbez} wurde nicht gefunden."
 msgstr "Provision {enbez} was not found."
 
-#: src/window.rs:2396
+#: src/window.rs:2474
 msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
 msgstr "No favorites yet. Use the star in the header bar or Ctrl+D."
 
-#: src/window.rs:2470
+#: src/window.rs:2548
 msgid "Nicht mehr vorhanden"
 msgstr "No longer available"
 
-#: src/window.rs:2475
+#: src/window.rs:2553
 msgid "Favorit entfernen"
 msgstr "Remove favorite"
 
-#: src/window.rs:2532
+#: src/window.rs:2610
 msgid "Favorit konnte nicht gespeichert werden"
 msgstr "The favorite could not be saved"
 
-#: src/window.rs:2552
+#: src/window.rs:2630
 msgid "Favorit konnte nicht entfernt werden"
 msgstr "The favorite could not be removed"
 
-#: src/window.rs:2788
+#: src/window.rs:2866
 msgid "importiert: {} Norm."
 msgid_plural "importiert: {} Normen."
 msgstr[0] "imported: {} provision."
 msgstr[1] "imported: {} provisions."
 
-#: src/window.rs:2806
+#: src/window.rs:2884
 msgid ""
 "Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} "
 "wiedergefunden."
 msgstr ""
 "Annotations: {moved} moved, {orphaned} orphaned, {recovered} recovered."
 
-#: src/window.rs:2821
+#: src/window.rs:2899
 msgid "{laws} und {n} weiteres"
 msgid_plural "{laws} und {n} weitere"
 msgstr[0] "{laws} and {n} more"

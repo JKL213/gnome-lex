@@ -173,6 +173,7 @@ impl LexApplication {
         self.set_accels_for_action("app.shortcuts", &["<Control>question"]);
         self.set_accels_for_action("win.mode::laws", &["<Alt>1"]);
         self.set_accels_for_action("win.mode::cards", &["<Alt>2"]);
+        self.set_accels_for_action("win.mode::changes", &["<Alt>3"]);
         self.set_accels_for_action("win.new-tab", &["<Control>t"]);
         self.set_accels_for_action("win.close-tab", &["<Control>w"]);
         self.set_accels_for_action("win.next-tab", &["<Control>Page_Down", "<Control>Tab"]);
@@ -215,7 +216,7 @@ impl LexApplication {
     /// Übersicht der Tastenkürzel (`Adw.ShortcutsDialog`).
     fn show_shortcuts(&self) {
         let dialog = adw::ShortcutsDialog::new();
-        let sections: [(&str, &[(&str, &str)]); 5] = [
+        let sections: [(&str, &[(&str, &str)]); 6] = [
             (
                 &gettext("Navigation"),
                 &[
@@ -255,6 +256,13 @@ impl LexApplication {
                 ],
             ),
             (
+                &gettext("Änderungen"),
+                &[
+                    (&gettext("Nächste geänderte Norm"), "j"),
+                    (&gettext("Vorherige geänderte Norm"), "k"),
+                ],
+            ),
+            (
                 &gettext("Schrift"),
                 &[
                     (&gettext("Vergrößern"), "<Control>plus"),
@@ -267,6 +275,7 @@ impl LexApplication {
                 &[
                     (&gettext("Modus Gesetze"), "<Alt>1"),
                     (&gettext("Modus Karteikarten"), "<Alt>2"),
+                    (&gettext("Modus Änderungen"), "<Alt>3"),
                     (&gettext("Einstellungen"), "<Control>comma"),
                     (&gettext("Tastenkürzel"), "<Control>question"),
                     (&gettext("Beenden"), "<Control>q"),

@@ -80,5 +80,6 @@ blueprint_sources = files(
   'ui/download_center.blp',
   'ui/download_row.blp',
   'ui/flashcards.blp',
+  'ui/changes.blp',
   'ui/preferences.blp',
 )

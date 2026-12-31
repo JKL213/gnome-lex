@@ -158,7 +158,7 @@ Die Spalte *Wirkung* nennt die MCP-Einstufung: *Lesen* (`readOnlyHint`),
 | --- | --- | --- | --- |
 | `open_norm` | Schreiben | `citation`, `law`, `open_in` (`tab`, `current`, `split`; Standard: `tab`) | Öffnet eine Norm (mit Hervorhebung von Absatz, Satz oder Nummer) oder nur mit `law` die erste Norm des Gesetzes; startet Gesetze bei Bedarf. Mindestens `citation` oder `law` ist erforderlich. |
 | `close_norm` | Schreiben | `citation`, `law` | Schließt den aktiven Tab (ohne Angaben), alle Ansichten eines Gesetzes (`law`) oder einer Norm (`citation`). Startet Gesetze nicht. |
-| `get_open_norms` | Lesen | – | Meldet, ob Gesetze läuft, welcher Modus (`laws`/`cards`) aktiv ist und welche Normen in welchen Tabs offen sind. Startet Gesetze nicht. |
+| `get_open_norms` | Lesen | – | Meldet, ob Gesetze läuft, welcher Modus (`laws`/`cards`/`changes`) aktiv ist und welche Normen in welchen Tabs offen sind. Startet Gesetze nicht. |
 | `close_app` | Schreiben | – | Schließt das Fenster der laufenden Anwendung; offene Tabs werden gemerkt. Startet Gesetze nicht. |
 
 ### Notizen und Markierungen

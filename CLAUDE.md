@@ -88,7 +88,7 @@ Unit-Tests für Importer und Verweisparser sind Pflicht.
 
 ---
 
-## 3. Stand: Leseansicht mit Tabs, Annotationen im Kern, Übersetzungen, Karteikarten-Modus (siehe unten)
+## 3. Stand: Leseansicht mit Tabs, Annotationen im Kern, Übersetzungen, Karteikarten-Modus, Änderungen-Modus (siehe unten)
 
 Alles Folgende ist gebaut und geprüft (cargo build/test/clippy/fmt grün,
 Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
@@ -941,6 +941,78 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     im Release. `.gitattributes` erzwingt LF (Shell-Skripte unter Windows).
   - Unter Wine: GSettings liegen in der Registry; Strings dort ohne
     GVariant-Anführungszeichen (`language` = `ru`, nicht `'ru'`).
+- **Änderungen-Modus: Fassungsvergleich nach Art von Git (31.12.2026,
+  Auftrag):** fmt, clippy `-D warnings` (`--tests`), 183 Tests grün,
+  Meson-Build in der SDK-Sandbox; Sichtprüfung mit echten Daten (BGB Stand
+  23.7.2026 → Art. 1 G v. 21.12.2026 I Nr. 410: 39 Normen; ZPO: nur die
+  Fußnote zu § 115) hell, dunkel, 380 px, Deutsch, Englisch und Russisch.
+  Zusätzlich geprüft: Migration von Schema 1 und 3 auf Kopien alter
+  Datenbanken, „Alle aktualisieren“, `update_law` des MCP-Servers bei
+  laufendem Fenster, künstliche Großnovelle (333 Normen, Import samt
+  Vergleich ca. 3 s im Debug-Build), Aufbewahrungsfrist. Bildschirmfotos
+  unter `~/.cache/gnome-lex/salmon-qa/shots/`. Version `v0.03.0000-dev`.
+  - **Prinzip:** Jeder Import ist ein Commit. `replace_law` liest vor dem
+    Löschen den alten Wortlaut (`versions::law_state`) und hält danach die
+    Fassung fest (`versions::record_version`): Tabelle `law_versions`
+    (Slug, Kürzel, Stand, vorheriger Stand, Zeitpunkt in UTC, Kurzkennung,
+    Zählwerte) und `norm_changes` (nur geänderte Normen, alter und neuer
+    Wortlaut samt Fußnoten als JSON `NormText`, dazu `anchor` für
+    entfallene Normen). Der Erstimport ist die Ausgangsfassung; ein
+    Neuaufbau der Quelle ohne Text- und Standänderung ergibt keine Fassung,
+    ebenso wenig der erneute Import derselben Quelldatei (gleicher Stand,
+    gleiches Build-Datum, gleiche Prüfsumme: `LawState::same_source`) –
+    sonst erschiene eine Korrektur am Importer als Gesetzesänderung.
+    `replace_law` nimmt die Schreibsperre sofort (`Immediate`), weil der
+    Vergleich zwischen erstem Lesen und erstem Schreiben liegt. Schema 4 trägt für vorhandene Gesetze die Ausgangsfassung nach.
+    **Frühere Fassungen kommen nur aus eigenen Importen** – die Quelle
+    liefert stets nur den aktuellen Stand; die Geschichte beginnt mit der
+    ersten Aktualisierung nach diesem Stand.
+  - **Kern `src/versions/`** (ohne GTK, getestet): `mod.rs` (`NormSnapshot`,
+    `NormChange`, `compare`, `compose` für „Anfang gegen Ende“ über mehrere
+    Fassungen, `reorder` bringt das Ergebnis in die Reihenfolge des heute
+    installierten Gesetzes (gespeicherte Positionen verschiedener Fassungen
+    sind nicht vergleichbar), `norm_lines`: je Absatz, Listeneintrag und
+    Tabellenzeile eine Zeile, auch verschachtelt, `note_lines` für
+    Fußnoten, `Stat::boxes`, `act_key` aus dem Stand-Vermerk, `with_history`),
+    `diff.rs` (längste gemeinsame Teilfolge, `word_diff`, `hunks` mit
+    Paarung ähnlicher Zeilen und Kopfzeile „@@ −a,b +c,d @@“), `graph.rs`
+    (Spuren je Gesetz wie Zweige, Bogen zwischen Fassungen desselben
+    Rechtsakts in benachbarten Zeilen). Datenbank: `src/db/versions.rs`
+    (`versions`, `version_changes`, `law_changes`, `prune_versions`).
+  - **Aufbewahrung:** GSettings `changes-retention-days` (Standard 365,
+    0 = unbegrenzt; Einstellungen → Aktualisierung → „Änderungen
+    aufbewahren“). `LexChanges::refresh` entfernt Älteres bei jedem
+    Einlesen; die neueste Fassung jedes Gesetzes bleibt immer.
+  - **Oberfläche:** dritter Modus `changes` (Modusleiste, Alt+3,
+    `commit-graph-symbolic`). `LexChanges` (`src/widgets/changes.rs`,
+    `changes.blp`): `Adw.BreakpointBin` mit `NavigationSplitView`; links die
+    Liste der Fassungen mit `LexCommitGraph` (`commit_graph.rs`, Zelle füllt
+    die Zeilenhöhe, deshalb `.commit-list > row` ohne Außenabstand), rechts
+    Kopf wie `git show`, Übersicht der betroffenen Normen und je Norm eine
+    Karte: rote „−“- und grüne „+“-Zeilen, geänderte Wörter hinterlegt
+    (Pango `bgcolor`/`bgalpha`), Kästchenleiste wie die Git-Statistik.
+    `Adw.ToggleGroup`: „Diese Fassung“ oder „Gesamter Zeitraum“. J/N und K/P
+    blättern; das §-Symbol öffnet die Norm in der Leseansicht. Karten werden
+    in Portionen gebaut (`CARD_CHUNK`); ein Sprung wartet per
+    Tick-Callback, bis die Zielkarte ihre Lage hat. Während ein Vergleich
+    lädt, ist der alte abgeblendet (`.loading`). **Umbrechende Labels brauchen
+    `WrapMode::WordChar`**, sonst erzwingen lange Komposita eine
+    Mindestbreite jenseits der Schmalbreite. Farben der Spuren stehen
+    doppelt: `LANE_COLORS` und `.lane-0` … `.lane-7` in `style.css`.
+  - **Test-Hooks:** `window-action "mode changes"`, `"changes-test import
+    <Slug> <Datei>"` (lokale XML- oder Zip-Datei als neue Fassung, ohne
+    Netz), `select <Zeile>`, `scope version|range`, `next`, `prev`,
+    `file <Nr>`, `show`, `list`.
+  - **Testumgebung:** `flatpak run --socket=x11` reicht das Display des
+    Aufrufers durch, nicht `--env=DISPLAY`. Ohne `env DISPLAY=:NN flatpak
+    run …` öffnet sich die Testinstanz auf dem echten Bildschirm. Klicks und
+    Tasten ohne `xdotool`: `python3-xlib` mit XTEST (`salmon-qa/x.py`),
+    Fenstergröße über `configure` (`resize.py`).
+  - Offen: Hinweis in der Leseansicht, dass eine Norm kürzlich geändert
+    wurde; Vergleich zweier frei gewählter Fassungen; Umbenennungen
+    (Paragraph zieht um) erscheinen als „entfallen“ plus „neu“; kein
+    MCP-Werkzeug für Änderungen. Ändert sich der Importer und zugleich die
+    Quelle, mischt sich die geänderte Aufbereitung in den Vergleich.
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit
