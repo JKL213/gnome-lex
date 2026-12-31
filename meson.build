@@ -1,7 +1,5 @@
 project('gesetze', 'rust',
-  version: run_command('python3', '-c',
-    'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])',
-    check: true).stdout().strip(),
+  version: files('VERSION'),
   meson_version: '>= 1.0.0',
   license: 'LGPL-3.0-or-later',
 )
@@ -28,12 +26,13 @@ prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
 localedir = prefix / get_option('localedir')
 datadir = prefix / get_option('datadir')
-pkgdatadir = datadir / meson.project_name()
 iconsdir = datadir / 'icons'
 
 if get_option('profile') == 'development'
-  application_id = base_id + '.Devel'
+  profile = 'Devel'
+  application_id = '@0@.@1@'.format(base_id, profile)
 else
+  profile = ''
   application_id = base_id
 endif
 

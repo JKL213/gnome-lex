@@ -26,7 +26,7 @@ pub const ACTIONS: &[(&str, &[&str])] = &[
     ("app.shortcuts", &["<Primary>question"]),
     ("win.mode::laws", &["<Alt>1"]),
     ("win.mode::cards", &["<Alt>2"]),
-    ("win.toggle-notes", &["<Primary><Shift>n"]),
+    ("win.mode::changes", &["<Alt>3"]),
     ("win.new-tab", &["<Primary>t"]),
     ("win.close-tab", &["<Primary>w"]),
     ("win.next-tab", &["<Control>Page_Down", "<Control>Tab"]),

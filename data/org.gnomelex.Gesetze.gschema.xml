@@ -34,9 +34,15 @@
       <choices>
         <choice value="laws"/>
         <choice value="cards"/>
+        <choice value="changes"/>
       </choices>
       <default>"laws"</default>
-      <summary>Zuletzt gewählter Modus: Gesetze oder Karteikarten</summary>
+      <summary>Zuletzt gewählter Modus: Gesetze, Karteikarten oder Änderungen</summary>
+    </key>
+    <key name="changes-retention-days" type="i">
+      <range min="0" max="3660"/>
+      <default>365</default>
+      <summary>Aufbewahrungsdauer der Änderungen zwischen Gesetzesfassungen in Tagen (0 = unbegrenzt)</summary>
     </key>
     <key name="show-annotations-sidebar" type="b">
       <default>false</default>

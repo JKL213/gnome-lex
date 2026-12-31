@@ -105,7 +105,7 @@ def launch(main, home, env):
     if "database is locked" in result.stderr:
         raise RuntimeError("Datenbank beim Erststart gesperrt")
     expected = "GESETZE_READY org.gnomelex.Gesetze.Devel "
-    if not any(line.startswith(expected) and line.endswith(os.getenv("GITHUB_SHA", "")[:7])
+    if not any(line == expected + (ROOT / "VERSION").read_text().strip()
                for line in result.stdout.splitlines()):
         raise RuntimeError("Hauptfenster oder Buildkennung fehlt")
 

@@ -6,30 +6,6 @@ window {
   font-family: "Inter", "Inter Variable", "Adwaita Sans", "Cantarell", sans-serif;
 }
 
-/* Markierungen und angeheftete Notizen */
-.note-marker {
-  min-width: 22px;
-  min-height: 22px;
-  padding: 0;
-  border-radius: 11px;
-  color: rgba(0, 0, 0, 0.75);
-  -gtk-icon-size: 13px;
-}
-.note-marker.yellow { background: #f6d32d; }
-.note-marker.green  { background: #8ff0a4; }
-.note-marker.blue   { background: #99c1f1; }
-.note-marker.pink   { background: #f4a6c7; }
-.note-marker.orange { background: #ffbe6f; }
-.note-editor {
-  min-height: 120px;
-}
-.note-editor text {
-  background: transparent;
-}
-.highlight-swatch.selected {
-  border: 2px solid var(--accent-color);
-}
-
 /* Geteilte Ansicht: Beschriftung über jeder Ansicht; die aktive Ansicht
    trägt Akzentfarbe, getönten Hintergrund und eine kräftige Unterkante,
    damit sofort erkennbar ist, welches Gesetz links und rechts liegt. */
@@ -47,14 +23,6 @@ window {
   font-weight: 700;
   background: alpha(var(--accent-bg-color), 0.12);
   border-bottom-color: var(--accent-color);
-}
-
-/* Notizpanel */
-.notes-view {
-  padding: 12px;
-}
-.notes-view text {
-  background: transparent;
 }
 
 /* Normtext */
@@ -79,10 +47,6 @@ window {
   font-weight: bold;
   background: alpha(currentColor, 0.06);
 }
-.note-marker {
-  color: var(--accent-color);
-  margin: 0 2px;
-}
 /* Gliederung: Einheiten fett, Titel abgesetzt, Normen mit ruhigem Raster */
 .outline-row {
   padding: 3px 0;
@@ -102,10 +66,6 @@ window {
 }
 .norm-table-plain {
   margin: 6px 0;
-}
-.annotation-quote {
-  font-style: italic;
-  opacity: 0.8;
 }
 .highlight-swatch {
   min-width: 18px;
@@ -274,4 +234,127 @@ cardstack:focus-visible {
 .deck-menu:hover,
 .deck-menu:checked {
   opacity: 1;
+}
+
+/* Änderungen: Graph der Fassungen und Vergleich nach Art von Git. Die
+   Zeilen der Liste haben keinen Außenabstand nach oben und unten, damit die
+   Linien des Graphen von Zeile zu Zeile durchlaufen. */
+.commit-list > row {
+  margin: 0 6px;
+  padding: 0;
+}
+.commit-title {
+  font-weight: 600;
+}
+.changes-footer {
+  padding: 8px 14px 10px 14px;
+  border-top: 1px solid var(--border-color);
+}
+/* Zweignamen in den Farben der Spuren (LANE_COLORS in commit_graph.rs). */
+.lane-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: white;
+}
+.lane-0 { background: #3584e4; }
+.lane-1 { background: #33b86b; }
+.lane-2 { background: #e66100; }
+.lane-3 { background: #a45bc8; }
+.lane-4 { background: #e0434b; }
+.lane-5 { background: #2a9db5; }
+.lane-6 { background: #d19a00; }
+.lane-7 { background: #d56199; }
+.commit-hash {
+  font-family: monospace;
+  font-size: 0.9em;
+  opacity: 0.7;
+}
+.diff-plus,
+.diff-minus {
+  font-weight: 600;
+  font-feature-settings: "tnum";
+}
+.diff-plus {
+  color: var(--success-color);
+}
+.diff-minus {
+  color: var(--error-color);
+}
+.stat-box {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 2px;
+  background: alpha(currentColor, 0.18);
+}
+.stat-box.add {
+  background: #2ea043;
+}
+.stat-box.del {
+  background: #e5484d;
+}
+.diff-badge {
+  min-width: 18px;
+  min-height: 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  font-family: monospace;
+  font-weight: 800;
+}
+.diff-badge.added {
+  color: #2ea043;
+}
+.diff-badge.removed {
+  color: #e5484d;
+}
+.diff-badge.modified {
+  color: #d19a00;
+}
+.diff-file {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg-color);
+}
+.diff-file-header {
+  padding: 10px 12px;
+  background: alpha(currentColor, 0.04);
+  border-bottom: 1px solid var(--border-color);
+}
+.diff-hunk {
+  padding: 3px 12px;
+  font-family: monospace;
+  font-size: 0.85em;
+  color: alpha(currentColor, 0.65);
+  background: alpha(var(--accent-bg-color), 0.1);
+}
+.diff-sign {
+  min-width: 28px;
+  padding: 5px 0;
+  font-family: monospace;
+  font-weight: 700;
+}
+.diff-text {
+  padding: 5px 12px 5px 10px;
+}
+.diff-line.add {
+  background: alpha(#2ea043, 0.13);
+}
+.diff-line.add > .diff-sign {
+  color: var(--success-color);
+  background: alpha(#2ea043, 0.2);
+}
+.diff-line.del {
+  background: alpha(#f0524b, 0.13);
+}
+.diff-line.del > .diff-sign {
+  color: var(--error-color);
+  background: alpha(#f0524b, 0.2);
+}
+.diff-line.ctx > .diff-text {
+  opacity: 0.62;
+}
+/* Der alte Vergleich bleibt stehen, bis der neue geladen ist. */
+.loading {
+  opacity: 0.4;
 }

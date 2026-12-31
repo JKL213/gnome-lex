@@ -69,6 +69,10 @@ fn candidates(
 }
 
 pub fn locale_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(prefix) = crate::windows::bundle_prefix() {
+        return prefix.join("share/locale");
+    }
     candidates(
         resource_dir(),
         Path::new(LOCALEDIR),

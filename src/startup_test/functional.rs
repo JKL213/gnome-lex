@@ -22,7 +22,23 @@ pub(super) async fn seed() {
         let report = importer::import_xml(&path, "bgb", &xml).unwrap();
         assert_eq!(report.norms, 3); // Kopfdatensatz und zwei Paragrafen
         let db = Database::open(&path).unwrap();
-        db.set_norm_note("bgb", "§ 1", NOTE).unwrap();
+        db.insert_annotation(&crate::model::Annotation {
+            id: 0,
+            law: "bgb".into(),
+            norm: "§ 1".into(),
+            paragraph: 0,
+            start: 0,
+            end: 3,
+            quote: "Die".into(),
+            kind: crate::model::AnnotationKind::Note,
+            color: None,
+            note: Some(NOTE.into()),
+            target: None,
+            created: String::new(),
+            modified: String::new(),
+            orphaned: false,
+        })
+        .unwrap();
         let summary = cards::import::import_package(
             &path,
             &home.join("Grundlagen.apkg"),
@@ -31,7 +47,7 @@ pub(super) async fn seed() {
         )
         .unwrap();
         assert_eq!((summary.decks, summary.added), (1, 2));
-        println!("QA: XML, Normnotiz und Anki-Paket gespeichert");
+        println!("QA: XML, Inline-Notiz und Anki-Paket gespeichert");
     })
     .await
     .unwrap();
@@ -89,11 +105,13 @@ pub(super) async fn verify(window: &LexWindow) {
     let (first, second) = gio::spawn_blocking(|| {
         let db = Database::open(&Database::default_path()).unwrap();
         let law = db.law_by_slug("bgb").unwrap().unwrap();
-        let hits = db.search(Some(law.id), "Geburt", 10).unwrap();
+        let hits = db.search("Geburt", Some(law.id), 10).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].norm.enbez.as_deref(), Some("§ 1"));
         assert_eq!(
-            db.norm_note("bgb", "§ 1").unwrap().unwrap().note.as_deref(),
+            db.annotations_for_norm("bgb", "§ 1").unwrap()[0]
+                .note
+                .as_deref(),
             Some(NOTE)
         );
         let decks = db.card_decks(cards::today()).unwrap();

@@ -28,6 +28,13 @@ flatpak remote-add --user --if-not-exists gnome-lex https://jkl213.github.io/gno
 flatpak install --user --reinstall gnome-lex org.gnomelex.Gesetze.Devel
 ```
 
+## MCP-Server für KI-Agenten
+
+Das Flatpak enthält einen lokalen MCP-Server, der über
+`flatpak run org.gnomelex.Gesetze.Devel mcp` gestartet wird und die Datenbank
+dieser Flatpak-Installation verwendet. Einrichtung und Werkzeuge sind in
+[MCP.md](MCP.md) beschrieben.
+
 ## Veröffentlichung
 
 Der Flatpak-Workflow übergibt den Build auf `main` an einen getrennten

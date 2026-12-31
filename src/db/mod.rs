@@ -2,15 +2,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! SQLite-Datenhaltung: Gesetze, Gliederung, Normen, Absätze, Volltextindex
-//! (FTS5), Annotationen und Karteikarten (Untermodul `cards`).
+//! (FTS5), Annotationen, Karteikarten (Untermodul `cards`) und die Fassungen
+//! der Gesetze für den Vergleich (Untermodul `versions`).
 // Wird ab den folgenden Stufen von der Oberfläche genutzt.
 
 mod cards;
+mod versions;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::importer::xml::ParsedLaw;
 use crate::model::text::{block_search_text, flatten_blocks, paragraph_label, Block, Footnote};
@@ -18,7 +20,7 @@ use crate::model::{Annotation, AnnotationKind, LawInfo, LinkTarget, Norm, NormIn
 
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS laws (
@@ -94,31 +96,31 @@ CREATE INDEX IF NOT EXISTS annotations_norm ON annotations(law, norm);
 DROP TABLE IF EXISTS norm_refs;
 "#;
 
-/// Treffer der Volltextsuche (Stufe 5, noch ohne Oberfläche).
-#[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchHit {
-    pub norm: NormInfo,
-    pub snippet: String,
-}
-
 /// Treffer der Schnellsuche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuickHit {
     pub norm: NormInfo,
-    pub law_slug: String,
     pub law_abbrev: String,
+}
+
+/// Treffer der Volltextsuche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHit {
+    pub norm: NormInfo,
+    pub law_abbrev: String,
+    /// Textausschnitt um die Fundstelle, Treffer in „**“.
+    pub snippet: String,
 }
 
 /// Zerlegte Eingabe der Schnellsuche (siehe [`parse_quick_query`]).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct QuickQuery {
+struct QuickQuery {
     /// Erkanntes Gesetzeskürzel in Kleinschreibung.
-    pub law: Option<String>,
+    law: Option<String>,
     /// Beginn der Normbezeichnung, z. B. „§ 433“ oder „Art 5“.
-    pub enbez: Option<String>,
+    enbez: Option<String>,
     /// Übrige Wörter für die Volltextsuche.
-    pub words: Vec<String>,
+    words: Vec<String>,
 }
 
 /// Ergebnis der Neuverankerung von Annotationen nach einem Update.
@@ -159,17 +161,33 @@ impl Database {
     }
 
     fn init(mut conn: Connection) -> Result<Self> {
+        // Fenster und Karteikarten öffnen die neue Datei parallel. Der Wechsel
+        // zu WAL benötigt eine exklusive Sperre und kann ohne Busy-Handler
+        // scheitern. Nur die Initialisierung serialisieren, nicht die Nutzung.
+        static INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = INIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
-        conn.execute_batch(SCHEMA)?;
-        conn.execute_batch(cards::SCHEMA)?;
         let tx = conn.transaction()?;
+        tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(cards::SCHEMA)?;
+        tx.execute_batch(versions::SCHEMA)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version < SCHEMA_VERSION {
+        if version < 2 {
             tx.execute_batch(
                 "ALTER TABLE laws ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'DE';
                  ALTER TABLE laws ADD COLUMN source_url TEXT;
                  ALTER TABLE laws ADD COLUMN content_hash TEXT;",
             )?;
+        }
+        if version < 3 {
+            migrate_section_names(&tx)?;
+        }
+        if version < 4 {
+            versions::record_existing_laws(&tx)?;
+        }
+        if version < SCHEMA_VERSION {
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         tx.commit()?;
@@ -233,7 +251,16 @@ impl Database {
     /// Gesetz, Volltextindex und Anker bilden gemeinsam eine Fassung.
     pub fn replace_law(&mut self, slug: &str, parsed: &ParsedLaw) -> Result<(i64, ReanchorReport)> {
         // Die Lese- und Schreibmethoden zur Neuverankerung nutzen dieselbe Verbindung.
-        let tx = self.conn.unchecked_transaction()?;
+        // Sofort die Schreibsperre nehmen: Zwischen dem ersten Lesen und dem
+        // ersten Schreiben liegt der Fassungsvergleich. Schriebe in dieser
+        // Zeit jemand anderes, scheiterte der spätere Wechsel zur
+        // Schreibsperre ohne Wartezeit.
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        // Wortlaut vor dem Import, für den Fassungsvergleich.
+        let before = versions::law_state(&tx, slug)?;
         let old_texts = {
             let mut stmt = tx.prepare(
                 "SELECT a.id, p.text FROM annotations a
@@ -278,6 +305,7 @@ impl Database {
             ],
         )?;
         let law_id = tx.last_insert_rowid();
+        apply_common_abbrev(&tx, law_id)?;
 
         let mut unit_ids: Vec<i64> = Vec::with_capacity(parsed.units.len());
         {
@@ -341,6 +369,8 @@ impl Database {
                 fts_stmt.execute(params![n.enbez, n.titel, body, norm_id, law_id])?;
             }
         }
+        qualify_sections(&tx, law_id)?;
+        versions::record_version(&tx, slug, before)?;
         let report = self.reanchor_law(slug, &old_texts)?;
         tx.commit()?;
         Ok((law_id, report))
@@ -496,48 +526,6 @@ impl Database {
         Ok(path)
     }
 
-    /// Die Notiz (Schema) zu einer Norm: Annotation der Art „note“ ohne
-    /// Textanker (Absatz 0, leerer Wortlaut).
-    pub fn norm_note(&self, law: &str, enbez: &str) -> Result<Option<Annotation>> {
-        Ok(self
-            .annotations_for_norm(law, enbez)?
-            .into_iter()
-            .find(|a| a.kind == AnnotationKind::Note && a.paragraph == 0 && a.quote.is_empty()))
-    }
-
-    /// Legt die Notiz zu einer Norm an, ändert oder löscht sie (leerer Text).
-    pub fn set_norm_note(&self, law: &str, enbez: &str, text: &str) -> Result<()> {
-        let existing = self.norm_note(law, enbez)?;
-        let text = text.trim_end();
-        match (existing, text.is_empty()) {
-            (Some(a), true) => self.delete_annotation(a.id),
-            (Some(mut a), false) => {
-                a.note = Some(text.to_owned());
-                self.update_annotation(&a)
-            }
-            (None, true) => Ok(()),
-            (None, false) => {
-                let a = Annotation {
-                    id: 0,
-                    law: law.to_owned(),
-                    norm: enbez.to_owned(),
-                    paragraph: 0,
-                    start: 0,
-                    end: 0,
-                    quote: String::new(),
-                    kind: AnnotationKind::Note,
-                    color: None,
-                    note: Some(text.to_owned()),
-                    target: None,
-                    created: String::new(),
-                    modified: String::new(),
-                    orphaned: false,
-                };
-                self.insert_annotation(&a).map(|_| ())
-            }
-        }
-    }
-
     /// Absatztexte einer Norm (1-basiert, in Reihenfolge).
     pub fn paragraphs(&self, norm_id: i64) -> Result<Vec<(i64, Option<String>, String)>> {
         let mut stmt = self
@@ -550,29 +538,6 @@ impl Database {
     // ------------------------------------------------------------------
     // Suche
     // ------------------------------------------------------------------
-
-    /// Volltextsuche. Die Eingabe wird in Präfix-Terme zerlegt, damit auch
-    /// Wortanfänge treffen; FTS-Sonderzeichen werden neutralisiert.
-    #[allow(dead_code)] // Stufe 5 (Volltextsuche mit Trefferliste)
-    pub fn search(&self, law_id: Option<i64>, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
-        let Some(fts_query) = build_fts_query(query) else {
-            return Ok(Vec::new());
-        };
-        let mut stmt = self.conn.prepare(
-            "SELECT n.id, n.law_id, n.unit_id, n.doknr, n.enbez, n.titel, n.position,
-                    snippet(norms_fts, 2, '\u{1}', '\u{2}', '…', 14)
-             FROM norms_fts JOIN norms n ON n.id = norms_fts.norm_id
-             WHERE norms_fts MATCH ?1 AND (?2 IS NULL OR norms_fts.law_id = ?2)
-             ORDER BY bm25(norms_fts, 5.0, 3.0, 1.0) LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![fts_query, law_id, limit as i64], |r| {
-            Ok(SearchHit {
-                norm: row_to_norm_info(r)?,
-                snippet: r.get(7)?,
-            })
-        })?;
-        rows.collect()
-    }
 
     /// Schnellsuche: Gesetzeskürzel, Normnummer und Stichwörter in
     /// beliebiger Reihenfolge („433“, „zpo 253“, „§ 55a bgb“, „Kaufvertrag“).
@@ -610,12 +575,11 @@ impl Database {
                 .map(|l| l.id)
         });
         const COLUMNS: &str =
-            "n.id, n.law_id, n.unit_id, n.doknr, n.enbez, n.titel, n.position, l.slug, l.jurabk";
+            "n.id, n.law_id, n.unit_id, n.doknr, n.enbez, n.titel, n.position, l.jurabk";
         let map = |r: &rusqlite::Row| -> Result<QuickHit> {
             Ok(QuickHit {
                 norm: row_to_norm_info(r)?,
-                law_slug: r.get(7)?,
-                law_abbrev: r.get(8)?,
+                law_abbrev: r.get(7)?,
             })
         };
         if let Some(enbez) = &query.enbez {
@@ -660,6 +624,33 @@ impl Database {
         Ok(Vec::new())
     }
 
+    /// Volltextsuche über Bezeichnung, Überschrift und Normtext (Syntax
+    /// siehe [`build_fts_query`]), beste Treffer zuerst.
+    pub fn search(&self, query: &str, law_id: Option<i64>, limit: usize) -> Result<Vec<SearchHit>> {
+        let Some(fts) = build_fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT n.id, n.law_id, n.unit_id, n.doknr, n.enbez, n.titel, n.position, l.jurabk,
+                    snippet(norms_fts, 2, '**', '**', '…', 32)
+             FROM norms_fts
+             JOIN norms n ON n.id = norms_fts.norm_id JOIN laws l ON l.id = n.law_id
+             WHERE norms_fts MATCH ?1 AND (?2 IS NULL OR norms_fts.law_id = ?2)
+               AND n.enbez IS NOT NULL AND n.enbez <> 'Inhaltsübersicht'
+               -- Überschriften mit Fußnote stehen als Pseudonorm im Gesetz.
+               AND n.doknr NOT LIKE '%BJNG%'
+             ORDER BY bm25(norms_fts, 5.0, 10.0, 1.0) LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![fts, law_id, limit as i64], |r| {
+            Ok(SearchHit {
+                norm: row_to_norm_info(r)?,
+                law_abbrev: r.get(7)?,
+                snippet: r.get(8)?,
+            })
+        })?;
+        rows.collect()
+    }
+
     // ------------------------------------------------------------------
     // Annotationen
     // ------------------------------------------------------------------
@@ -674,7 +665,7 @@ impl Database {
         rows.collect()
     }
 
-    pub fn annotations_for_law(&self, law: &str) -> Result<Vec<Annotation>> {
+    fn annotations_for_law(&self, law: &str) -> Result<Vec<Annotation>> {
         let mut stmt = self.conn.prepare(
             "SELECT a.id, a.law, a.norm, a.paragraph, a.start, a.end, a.quote, a.kind, a.color,
                     a.note, a.target, a.created, a.modified, a.orphaned
@@ -687,16 +678,16 @@ impl Database {
         rows.collect()
     }
 
-    pub fn all_annotations(&self) -> Result<Vec<Annotation>> {
+    pub fn annotations_by_kind(&self, kind: Option<AnnotationKind>) -> Result<Vec<Annotation>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, law, norm, paragraph, start, end, quote, kind, color, note, target,
-                    created, modified, orphaned FROM annotations ORDER BY law, norm, paragraph, start",
+                    created, modified, orphaned FROM annotations
+             WHERE (?1 IS NULL OR kind = ?1) ORDER BY law, norm, paragraph, start",
         )?;
-        let rows = stmt.query_map([], row_to_annotation)?;
+        let rows = stmt.query_map([kind.map(AnnotationKind::as_str)], row_to_annotation)?;
         rows.collect()
     }
 
-    #[cfg(test)]
     pub fn annotation(&self, id: i64) -> Result<Option<Annotation>> {
         self.conn
             .query_row(
@@ -709,35 +700,7 @@ impl Database {
     }
 
     pub fn insert_annotation(&self, a: &Annotation) -> Result<i64> {
-        let now = Annotation::now();
-        let created = if a.created.is_empty() {
-            now.clone()
-        } else {
-            a.created.clone()
-        };
-        self.conn.execute(
-            "INSERT INTO annotations (law, norm, paragraph, start, end, quote, kind, color, note,
-                                      target, created, modified, orphaned)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![
-                a.law,
-                a.norm,
-                a.paragraph,
-                a.start,
-                a.end,
-                a.quote,
-                a.kind.as_str(),
-                a.color,
-                a.note,
-                a.target
-                    .as_ref()
-                    .map(|t| serde_json::to_string(t).unwrap_or_default()),
-                created,
-                now,
-                a.orphaned as i64,
-            ],
-        )?;
-        Ok(self.conn.last_insert_rowid())
+        insert_annotation_row(&self.conn, a)
     }
 
     pub fn update_annotation(&self, a: &Annotation) -> Result<()> {
@@ -773,9 +736,9 @@ impl Database {
     }
 
     /// Exportiert alle Annotationen als JSON.
-    #[allow(dead_code)] // JSON-Export in der Oberfläche steht noch aus (Stufe 7)
+    #[cfg(test)]
     pub fn export_annotations_json(&self) -> Result<String> {
-        let all = self.all_annotations()?;
+        let all = self.annotations_by_kind(None)?;
         Ok(serde_json::to_string_pretty(&AnnotationExport {
             format: "org.gnomelex.Gesetze.annotations".into(),
             version: 1,
@@ -787,7 +750,7 @@ impl Database {
 
     /// Importiert Annotationen aus JSON; identische Einträge (gleicher Anker
     /// und Inhalt) werden übersprungen. Liefert die Zahl neuer Einträge.
-    #[allow(dead_code)] // JSON-Import in der Oberfläche steht noch aus (Stufe 7)
+    #[cfg(test)]
     pub fn import_annotations_json(&mut self, json: &str) -> std::result::Result<usize, String> {
         let export: AnnotationExport = serde_json::from_str(json)
             .or_else(|_| {
@@ -799,14 +762,14 @@ impl Database {
                 })
             })
             .map_err(|e| format!("Ungültiges JSON: {e}"))?;
-        let mut seen = self.all_annotations().map_err(|e| e.to_string())?;
+        let mut seen = self.annotations_by_kind(None).map_err(|e| e.to_string())?;
         let tx = self.conn.transaction().map_err(|e| e.to_string())?;
         let mut count = 0;
         for a in export.annotations {
             if seen.iter().any(|e| same_annotation(e, &a)) {
                 continue;
             }
-            insert_annotation_tx(&tx, &a).map_err(|e| e.to_string())?;
+            insert_annotation_row(&tx, &a).map_err(|e| e.to_string())?;
             seen.push(a);
             count += 1;
         }
@@ -864,7 +827,7 @@ impl Database {
         Ok(report)
     }
 
-    #[allow(dead_code)] // nur vom JSON-Import genutzt
+    #[cfg(test)]
     pub fn reanchor_all(&mut self) -> Result<ReanchorReport> {
         let mut total = ReanchorReport::default();
         for law in self.laws()? {
@@ -940,7 +903,7 @@ enum Anchor {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-#[allow(dead_code)]
+#[cfg(test)]
 struct AnnotationExport {
     #[serde(default)]
     format: String,
@@ -951,7 +914,7 @@ struct AnnotationExport {
     annotations: Vec<Annotation>,
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn same_annotation(a: &Annotation, b: &Annotation) -> bool {
     a.law == b.law
         && a.norm == b.norm
@@ -965,10 +928,103 @@ fn same_annotation(a: &Annotation, b: &Annotation) -> bool {
         && a.target == b.target
 }
 
-#[allow(dead_code)]
-fn insert_annotation_tx(tx: &Transaction<'_>, a: &Annotation) -> Result<()> {
+/// Übernimmt das übliche Kürzel, wenn die Quelle nur ein anderes nennt
+/// („BGBEG“ statt „EGBGB“). Sonst fänden Verweise und Suche das Gesetz nicht.
+fn apply_common_abbrev(conn: &Connection, law_id: i64) -> Result<()> {
+    let (slug, jurabk, amtabk): (String, String, Option<String>) = conn.query_row(
+        "SELECT slug, jurabk, amtabk FROM laws WHERE id = ?1",
+        [law_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let Some(source) = crate::importer::Source::by_slug(&slug) else {
+        return Ok(());
+    };
+    let known = [Some(&jurabk), amtabk.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|a| a.eq_ignore_ascii_case(source.abbrev));
+    if !known {
+        conn.execute(
+            "UPDATE laws SET jurabk = ?1 WHERE id = ?2",
+            params![source.abbrev, law_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Macht Paragraphen eindeutig, die ein Gesetz in jedem Artikel neu zählt:
+/// Aus „§ 6“ im Artikel 229 wird „Art 229 § 6“. Notizen, Tabs und Zitate
+/// hängen an der Bezeichnung und träfen sonst den ersten gleichnamigen
+/// Paragraphen. Gesetze mit durchgehender Zählung bleiben unverändert.
+fn qualify_sections(conn: &Connection, law_id: i64) -> Result<bool> {
+    let ambiguous: bool = conn.query_row(
+        "SELECT EXISTS (
+             SELECT 1 FROM norms n JOIN units u ON u.id = n.unit_id
+             WHERE n.law_id = ?1 AND n.enbez LIKE '§%' AND u.bez LIKE 'Art%'
+             GROUP BY n.enbez HAVING count(*) > 1)",
+        [law_id],
+        |r| r.get(0),
+    )?;
+    if ambiguous {
+        conn.execute(
+            "UPDATE norms SET enbez =
+                 (SELECT u.bez FROM units u WHERE u.id = norms.unit_id) || ' ' || enbez
+             WHERE law_id = ?1 AND enbez LIKE '§%'
+               AND unit_id IN (SELECT id FROM units WHERE bez LIKE 'Art%')",
+            [law_id],
+        )?;
+        conn.execute(
+            "UPDATE norms_fts SET enbez = (SELECT enbez FROM norms WHERE id = norms_fts.norm_id)
+             WHERE law_id = ?1",
+            [law_id],
+        )?;
+    }
+    Ok(ambiguous)
+}
+
+/// Schema 3: übliche Kürzel und eindeutige Paragraphen für vorhandene Gesetze.
+fn migrate_section_names(conn: &Connection) -> Result<()> {
+    let laws: Vec<(i64, String)> = conn
+        .prepare("SELECT id, slug FROM laws")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_>>()?;
+    for (law_id, slug) in laws {
+        apply_common_abbrev(conn, law_id)?;
+        if qualify_sections(conn, law_id)? {
+            requalify_annotations(conn, law_id, &slug)?;
+        }
+    }
+    Ok(())
+}
+
+/// Ordnet Notizen von „§ 6“ dem richtigen „Art 229 § 6“ zu: über den Wortlaut
+/// an der gespeicherten Stelle, bei Favoriten über die Überschrift. Bleibt das
+/// offen, gilt die erste gleichnamige Norm, bei der sie auch bisher erschien.
+fn requalify_annotations(conn: &Connection, law_id: i64, slug: &str) -> Result<()> {
+    conn.execute(
+        "WITH matches AS (
+             SELECT a.id AS annotation, n.enbez,
+                    row_number() OVER (PARTITION BY a.id ORDER BY
+                        (a.quote <> '' AND EXISTS (
+                            SELECT 1 FROM paragraphs p
+                            WHERE p.norm_id = n.id AND p.idx = a.paragraph
+                              AND substr(p.text, a.start + 1, a.end - a.start) = a.quote)) DESC,
+                        (a.kind = 'bookmark' AND a.note = n.titel) DESC,
+                        n.position) AS rank
+             FROM annotations a
+             JOIN norms n ON n.law_id = ?1 AND n.enbez LIKE 'Art% ' || a.norm
+             WHERE a.law = ?2 AND a.norm LIKE '§%')
+         UPDATE annotations SET norm =
+             (SELECT enbez FROM matches WHERE annotation = annotations.id AND rank = 1)
+         WHERE id IN (SELECT annotation FROM matches)",
+        params![law_id, slug],
+    )?;
+    Ok(())
+}
+
+fn insert_annotation_row(conn: &Connection, a: &Annotation) -> Result<i64> {
     let now = Annotation::now();
-    tx.execute(
+    conn.execute(
         "INSERT INTO annotations (law, norm, paragraph, start, end, quote, kind, color, note,
                                   target, created, modified, orphaned)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
@@ -994,7 +1050,7 @@ fn insert_annotation_tx(tx: &Transaction<'_>, a: &Annotation) -> Result<()> {
             a.orphaned as i64,
         ],
     )?;
-    Ok(())
+    Ok(conn.last_insert_rowid())
 }
 
 fn char_slice(text: &str, start: i64, end: i64) -> Option<&str> {
@@ -1037,7 +1093,7 @@ fn contextual_position(old: &str, new: &str, start: usize, quote: &str) -> Optio
 /// Gesetzeskürzel in Kleinschreibung (auch mehrteilige wie „sgb v“).
 /// „§“, „§§“ und „Art.“ werden als Präfix der Normbezeichnung verstanden,
 /// Zahlen (auch „55a“) als Nummer, alles andere als Stichwort.
-pub fn parse_quick_query(input: &str, abbrevs: &[String]) -> QuickQuery {
+fn parse_quick_query(input: &str, abbrevs: &[String]) -> QuickQuery {
     let mut query = QuickQuery::default();
     let mut article = false;
     let spaced = input.replace('§', " § ");
@@ -1076,6 +1132,14 @@ pub fn parse_quick_query(input: &str, abbrevs: &[String]) -> QuickQuery {
             query.enbez = Some(format!("{prefix} {lower}"));
             i += 1;
             continue;
+        }
+        // „Art. 229 § 6 EGBGB“: Paragraph innerhalb eines Artikels.
+        if article && i > 0 && tokens[i - 1].1 == "§" && is_norm_number(lower) {
+            if let Some(enbez) = query.enbez.as_mut().filter(|e| !e.contains('§')) {
+                enbez.push_str(&format!(" § {lower}"));
+                i += 1;
+                continue;
+            }
         }
         query.words.push((*token).to_owned());
         i += 1;
@@ -1120,7 +1184,7 @@ fn is_norm_number(token: &str) -> bool {
 
 /// Baut eine FTS5-Abfrage aus freier Eingabe: jeder Term als Präfixsuche,
 /// Anführungszeichen als Phrase.
-pub fn build_fts_query(input: &str) -> Option<String> {
+fn build_fts_query(input: &str) -> Option<String> {
     let mut terms = Vec::new();
     let mut in_phrase = false;
     let mut phrase = String::new();
@@ -1151,10 +1215,8 @@ pub fn build_fts_query(input: &str) -> Option<String> {
             }
             continue;
         }
-        let clean: String = t
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == '§')
-            .collect();
+        // Der Index kennt kein „§“; „§ 433“ sucht deshalb nach „433“.
+        let clean: String = t.chars().filter(|c| c.is_alphanumeric()).collect();
         if clean.is_empty() {
             continue;
         }
@@ -1234,12 +1296,50 @@ fn row_to_annotation(r: &rusqlite::Row<'_>) -> Result<Annotation> {
 }
 
 #[cfg(test)]
+pub(crate) fn legacy_note(law: &str, norm: &str) -> Annotation {
+    Annotation {
+        id: 0,
+        law: law.to_owned(),
+        norm: norm.to_owned(),
+        paragraph: 0,
+        start: 0,
+        end: 0,
+        quote: String::new(),
+        kind: AnnotationKind::Note,
+        color: None,
+        note: Some("Notiz".to_owned()),
+        target: None,
+        created: String::new(),
+        modified: String::new(),
+        orphaned: false,
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::importer::xml::{ParsedLawMeta, ParsedNorm, ParsedUnit};
     use crate::model::text::Span;
 
-    fn sample_law(text_433: &str) -> ParsedLaw {
+    #[test]
+    fn concurrent_first_open_initializes_laws_and_cards() {
+        let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+        let path = dir.join("gesetze.db");
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    let db = Database::open(&path).unwrap();
+                    assert!(db.laws().unwrap().is_empty());
+                    assert!(db.card_decks(chrono::NaiveDate::MIN).unwrap().is_empty());
+                });
+            }
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    pub(super) fn sample_law(text_433: &str) -> ParsedLaw {
         ParsedLaw {
             meta: ParsedLawMeta {
                 doknr: "BJNR001950896".into(),
@@ -1296,7 +1396,7 @@ mod tests {
     }
 
     /// Zweites Gesetz für Tests mit mehreren Gesetzen.
-    fn second_law() -> ParsedLaw {
+    pub(super) fn second_law() -> ParsedLaw {
         let mut law = sample_law("(2) Egal.");
         law.meta.jurabk = "ZPO".into();
         law.meta.amtabk = Some("ZPO".into());
@@ -1346,6 +1446,98 @@ mod tests {
         assert!(q.enbez.is_none() && q.words.is_empty());
     }
 
+    /// Zwei Artikel, die ihre Paragraphen jeweils neu zählen (wie das EGBGB).
+    fn law_with_sections_per_article() -> ParsedLaw {
+        let mut law = sample_law("(2) Egal.");
+        law.meta.jurabk = "BGBEG".into();
+        law.meta.amtabk = None;
+        law.norms.clear();
+        for (unit, article) in ["Art 224", "Art 229"].into_iter().enumerate() {
+            law.units[unit].bez = article.into();
+            for number in 1..=2 {
+                law.norms.push(ParsedNorm {
+                    doknr: format!("E{unit}{number}"),
+                    enbez: Some(format!("§ {number}")),
+                    titel: Some(format!("Titel {article}/{number}")),
+                    unit: Some(unit),
+                    blocks: vec![Block::Paragraph {
+                        spans: vec![Span::plain(format!("Text {article} Nummer {number}."))],
+                    }],
+                    ..Default::default()
+                });
+            }
+        }
+        law
+    }
+
+    #[test]
+    fn sections_counted_per_article_become_unique() {
+        let mut db = Database::open_in_memory().unwrap();
+        let law = law_with_sections_per_article();
+        let (id, _) = db.replace_law("bgbeg", &law).unwrap();
+        assert_eq!(db.law_by_id(id).unwrap().unwrap().jurabk, "EGBGB");
+        assert!(db.norm_id_by_enbez(id, "§ 2").unwrap().is_none());
+        let hits = db.quick_search("Art. 229 § 2 EGBGB", None, 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].norm.titel.as_deref(), Some("Titel Art 229/2"));
+        assert_eq!(
+            db.search("§ 229", None, 10).unwrap().len(),
+            2,
+            "die neue Bezeichnung steht im Volltextindex"
+        );
+        // Durchgehend gezählte Gesetze behalten ihre Bezeichnungen.
+        let (bgb, _) = db.replace_law("bgb", &sample_law("(2) Egal.")).unwrap();
+        assert!(db.norm_id_by_enbez(bgb, "§ 433").unwrap().is_some());
+    }
+
+    #[test]
+    fn migration_moves_notes_to_the_right_article() {
+        let mut db = Database::open_in_memory().unwrap();
+        let (id, _) = db
+            .replace_law("bgbeg", &law_with_sections_per_article())
+            .unwrap();
+        // Stand vor Schema 3 herstellen.
+        db.conn
+            .execute_batch(
+                "UPDATE norms SET enbez = substr(enbez, 9); UPDATE laws SET jurabk = 'BGBEG';",
+            )
+            .unwrap();
+        let note = |kind, quote: &str, note: &str| Annotation {
+            id: 0,
+            law: "bgbeg".into(),
+            norm: "§ 2".into(),
+            paragraph: i64::from(!quote.is_empty()),
+            start: 0,
+            end: quote.chars().count() as i64,
+            quote: quote.into(),
+            kind,
+            color: None,
+            note: Some(note.into()),
+            target: None,
+            created: String::new(),
+            modified: String::new(),
+            orphaned: false,
+        };
+        for a in [
+            note(AnnotationKind::Note, "Text Art 229", "x"),
+            note(AnnotationKind::Bookmark, "", "Titel Art 229/2"),
+            note(AnnotationKind::Note, "", "Schema"),
+        ] {
+            db.insert_annotation(&a).unwrap();
+        }
+        migrate_section_names(&db.conn).unwrap();
+        assert_eq!(db.law_by_id(id).unwrap().unwrap().jurabk, "EGBGB");
+        let mut norms: Vec<(i64, String)> = db
+            .annotations_by_kind(None)
+            .unwrap()
+            .into_iter()
+            .map(|a| (a.id, a.norm))
+            .collect();
+        norms.sort();
+        let norms: Vec<&str> = norms.iter().map(|n| n.1.as_str()).collect();
+        assert_eq!(norms, ["Art 229 § 2", "Art 229 § 2", "Art 224 § 2"]);
+    }
+
     #[test]
     fn quick_search_across_laws() {
         let mut db = Database::open_in_memory().unwrap();
@@ -1359,7 +1551,7 @@ mod tests {
         assert_eq!(hits[0].norm.enbez.as_deref(), Some("§ 43"));
         assert_eq!(hits[0].law_abbrev, "ZPO");
         assert_eq!(hits[1].norm.enbez.as_deref(), Some("§ 433"));
-        assert_eq!(hits[1].law_slug, "bgb");
+        assert_eq!(hits[1].norm.law_id, bgb);
 
         // Gesetz eingrenzen.
         let hits = db.quick_search("bgb 1", Some(zpo), 10).unwrap();
@@ -1373,14 +1565,14 @@ mod tests {
 
         // Nur ein Gesetz: dessen erste Norm.
         let hits = db.quick_search("ZPO", None, 10).unwrap();
-        assert_eq!(hits[0].law_slug, "zpo");
+        assert_eq!(hits[0].norm.law_id, zpo);
         assert_eq!(hits[0].norm.enbez.as_deref(), Some("§ 1"));
 
         assert!(db.quick_search("", None, 10).unwrap().is_empty());
     }
 
     #[test]
-    fn unit_path_and_norm_note() {
+    fn unit_path_and_norm_title() {
         let mut db = Database::open_in_memory().unwrap();
         let (law_id, _) = db.replace_law("bgb", &sample_law("(2) Egal.")).unwrap();
         let norm = db.norm_by_enbez(law_id, "§ 1").unwrap().unwrap();
@@ -1395,16 +1587,6 @@ mod tests {
         );
         assert!(db.norm_title("BGB", "§ 999").unwrap().is_none());
         assert!(db.norm_title("ZPO", "§ 433").unwrap().is_none());
-
-        assert!(db.norm_note("bgb", "§ 1").unwrap().is_none());
-        db.set_norm_note("bgb", "§ 1", "I. Anspruch entstanden\n")
-            .unwrap();
-        let note = db.norm_note("bgb", "§ 1").unwrap().unwrap();
-        assert_eq!(note.note.as_deref(), Some("I. Anspruch entstanden"));
-        db.set_norm_note("bgb", "§ 1", "II. Neu").unwrap();
-        assert_eq!(db.norm_note("bgb", "§ 1").unwrap().unwrap().id, note.id);
-        db.set_norm_note("bgb", "§ 1", "  ").unwrap();
-        assert!(db.norm_note("bgb", "§ 1").unwrap().is_none());
     }
 
     #[test]
@@ -1443,21 +1625,20 @@ mod tests {
         let (law_id, _) = db
             .replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
             .unwrap();
-        let hits = db.search(Some(law_id), "käufer", 10).unwrap();
+        let hits = db.quick_search("käufer", Some(law_id), 10).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].norm.enbez.as_deref(), Some("§ 433"));
-        assert!(hits[0].snippet.contains("\u{1}Käufer\u{2}"));
-        let hits = db.search(Some(law_id), "rechtsf", 10).unwrap();
+        let hits = db.quick_search("rechtsf", Some(law_id), 10).unwrap();
         assert_eq!(hits.len(), 1);
-        assert!(db.search(Some(law_id), "", 10).unwrap().is_empty());
+        assert!(db.quick_search("", Some(law_id), 10).unwrap().is_empty());
         assert!(
-            db.search(Some(law_id), "\"Veräußerer verpflichtet\"", 10)
+            db.quick_search("\"Veräußerer verpflichtet\"", Some(law_id), 10)
                 .unwrap()
                 .len()
                 == 1
         );
         assert!(
-            db.search(Some(law_id), "verpflichtet )(", 10)
+            db.quick_search("verpflichtet )(", Some(law_id), 10)
                 .unwrap()
                 .len()
                 == 1
@@ -1481,6 +1662,29 @@ mod tests {
             modified: String::new(),
             orphaned: false,
         }
+    }
+
+    #[test]
+    fn inline_edits_preserve_legacy_note() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.replace_law("bgb", &sample_law("(2) Der Käufer zahlt."))
+            .unwrap();
+        let legacy = legacy_note("bgb", "§ 433");
+        let legacy_id = db.insert_annotation(&legacy).unwrap();
+        let mut inline = Annotation {
+            kind: AnnotationKind::Note,
+            note: Some("Inline".into()),
+            ..buyer_highlight(8)
+        };
+        inline.id = db.insert_annotation(&inline).unwrap();
+        inline.note = Some("Bearbeitet".into());
+        db.update_annotation(&inline).unwrap();
+        assert_eq!(db.annotation(inline.id).unwrap().unwrap().note, inline.note);
+        db.delete_annotation(inline.id).unwrap();
+        let remaining = db.annotations_for_norm("bgb", "§ 433").unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, legacy_id);
+        assert_eq!(remaining[0].note, legacy.note);
     }
 
     #[test]
@@ -1544,8 +1748,8 @@ mod tests {
             Some("Stand A")
         );
         assert_eq!(db.paragraphs(norm).unwrap(), original);
-        assert!(db.search(Some(law), "Nun", 10).unwrap().is_empty());
-        assert_eq!(db.search(Some(law), "Käufer", 10).unwrap().len(), 1);
+        assert!(db.quick_search("Nun", Some(law), 10).unwrap().is_empty());
+        assert_eq!(db.quick_search("Käufer", Some(law), 10).unwrap().len(), 1);
         assert_eq!(db.annotation(first).unwrap().unwrap().start, 8);
         assert_eq!(db.annotation(second).unwrap().unwrap().start, 15);
     }
@@ -1566,7 +1770,12 @@ mod tests {
             color: None,
             ..a.clone()
         };
-        db.insert_annotation(&bookmark).unwrap();
+        let bookmark_id = db.insert_annotation(&bookmark).unwrap();
+        let bookmarks = db
+            .annotations_by_kind(Some(AnnotationKind::Bookmark))
+            .unwrap();
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].id, bookmark_id);
         assert_eq!(db.annotations_for_norm("bgb", "§ 433").unwrap().len(), 2);
 
         // Text verschiebt sich: Wortlaut wird wiedergefunden.
@@ -1599,7 +1808,7 @@ mod tests {
         assert_eq!(db.import_annotations_json(&json).unwrap(), 0);
         db.delete_annotation(id).unwrap();
         assert_eq!(db.import_annotations_json(&json).unwrap(), 1);
-        assert_eq!(db.all_annotations().unwrap().len(), 2);
+        assert_eq!(db.annotations_by_kind(None).unwrap().len(), 2);
         assert!(db.import_annotations_json("kaputt").is_err());
     }
 
@@ -1690,7 +1899,7 @@ mod tests {
         // Zwei identische Einträge in derselben Datei -> nur einmal importiert.
         let dup_json = serde_json::to_string(&vec![base.clone(), base.clone()]).unwrap();
         assert_eq!(db.import_annotations_json(&dup_json).unwrap(), 1);
-        assert_eq!(db.all_annotations().unwrap().len(), 1);
+        assert_eq!(db.annotations_by_kind(None).unwrap().len(), 1);
         // Erneuter Import derselben Datei legt nichts doppelt an.
         assert_eq!(db.import_annotations_json(&dup_json).unwrap(), 0);
 
@@ -1701,7 +1910,7 @@ mod tests {
         };
         let quote_json = serde_json::to_string(&vec![base.clone(), other_quote.clone()]).unwrap();
         assert_eq!(db.import_annotations_json(&quote_json).unwrap(), 1);
-        assert_eq!(db.all_annotations().unwrap().len(), 2);
+        assert_eq!(db.annotations_by_kind(None).unwrap().len(), 2);
         assert_eq!(db.import_annotations_json(&quote_json).unwrap(), 0);
 
         // Unterschiedliches Verweisziel bei manuellem Verweis gilt nicht als Dublette.
@@ -1727,7 +1936,7 @@ mod tests {
         };
         let links_json = serde_json::to_string(&vec![link_a.clone(), link_a, link_b]).unwrap();
         assert_eq!(db.import_annotations_json(&links_json).unwrap(), 2);
-        assert_eq!(db.all_annotations().unwrap().len(), 4);
+        assert_eq!(db.annotations_by_kind(None).unwrap().len(), 4);
         assert_eq!(db.import_annotations_json(&links_json).unwrap(), 0);
     }
 

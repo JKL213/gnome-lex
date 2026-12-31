@@ -8,31 +8,30 @@
 //! zwischen den Gesetzen und den Karteikarten.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::path::PathBuf;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::{gdk, gio, glib, CompositeTemplate};
+use serde_json::{json, Value};
 
 use crate::db::Database;
 use crate::importer::SOURCES;
 use crate::importer::{self, ImportError, ImportReport, Progress, UpdateCheck};
 use crate::model::{Annotation, AnnotationKind, LawInfo, NormInfo, UnitInfo};
-use crate::refs::{LawRef, NormRef};
+use crate::refs::{JumpTarget, LawRef, NormRef};
+use crate::remote::{OpenIn, Request};
 use crate::settings;
 use crate::widgets::download_center::PendingUpdate;
 use crate::widgets::{
-    norm_view::AnnotationEvent, reader::PaneInfo, LexDownloadCenter, LexFlashcards, LexJumpBar,
-    LexOutlineRow, LexReader, Outline, ReaderState, TabsState,
+    norm_view::AnnotationEvent, reader::PaneInfo, LexChanges, LexDownloadCenter, LexFlashcards,
+    LexJumpBar, LexOutlineRow, LexReader, Outline, ReaderState, TabsState,
 };
 
 /// Mindestabstand zwischen zwei automatischen Aktualisierungsprüfungen.
 const UPDATE_CHECK_INTERVAL_HOURS: i64 = 24;
 /// Höchstzahl der Einträge im Verlauf.
 const HISTORY_LIMIT: usize = 60;
-/// Verzögerung, nach der eine geänderte Notiz gespeichert wird.
-const NOTE_SAVE_DELAY_MS: u64 = 800;
 
 /// Ergebnis von „Alle aktualisieren“: Statt eines Toasts je Gesetz gibt es
 /// am Ende eine Sammelmeldung.
@@ -69,11 +68,14 @@ mod imp {
         /// Abschnitt des Hauptmenüs mit Prüfung und Download-Center.
         #[template_child]
         pub updates_section: TemplateChild<gio::Menu>,
-        /// Modus: „laws“ (Gesetze) oder „cards“ (Karteikarten).
+        /// Modus: „laws“ (Gesetze), „cards“ (Karteikarten) oder „changes“
+        /// (Fassungsvergleich).
         #[template_child]
         pub mode_stack: TemplateChild<adw::ViewStack>,
         #[template_child]
         pub flashcards: TemplateChild<LexFlashcards>,
+        #[template_child]
+        pub changes: TemplateChild<LexChanges>,
         #[template_child]
         pub cards_badge: TemplateChild<gtk::Label>,
         #[template_child]
@@ -113,14 +115,6 @@ mod imp {
         /// Zuletzt ausgewählter Tab (wird beim Wechsel in den Hintergrund gestellt).
         pub last_reader: RefCell<Option<LexReader>>,
         #[template_child]
-        pub notes_split: TemplateChild<adw::OverlaySplitView>,
-        #[template_child]
-        pub notes_title: TemplateChild<adw::WindowTitle>,
-        #[template_child]
-        pub notes_view: TemplateChild<gtk::TextView>,
-        #[template_child]
-        pub notes_button: TemplateChild<gtk::ToggleButton>,
-        #[template_child]
         pub history_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub history_popover: TemplateChild<gtk::Popover>,
@@ -156,12 +150,10 @@ mod imp {
         pub update_batch: RefCell<Option<UpdateBatch>>,
         /// Geöffnetes Download-Center, um es nach Importen zu aktualisieren.
         pub download_center: RefCell<Option<glib::WeakRef<LexDownloadCenter>>>,
-        /// Norm, zu der das Notizpanel gerade gehört: (Slug, Bezeichnung, Gesetzes-ID).
-        pub note_target: RefCell<Option<(String, String, i64)>>,
-        /// Das Panel wird gerade befüllt (Änderungssignal ignorieren).
-        pub note_loading: Cell<bool>,
-        pub note_dirty: Cell<bool>,
-        pub note_timer: RefCell<Option<glib::SourceId>>,
+        /// Gesetze und Tabs sind nach dem Start gelesen (für [`Request`]).
+        pub loaded: Cell<bool>,
+        /// Seit dem Start wurde mindestens eine Norm angezeigt.
+        pub restored: Cell<bool>,
         /// Verlauf der gelesenen Normen, neueste zuletzt.
         pub history: RefCell<Vec<HistoryEntry>>,
     }
@@ -177,6 +169,7 @@ mod imp {
             LexOutlineRow::ensure_type();
             LexJumpBar::ensure_type();
             LexFlashcards::ensure_type();
+            LexChanges::ensure_type();
             klass.bind_template();
         }
 
@@ -209,7 +202,6 @@ mod imp {
             obj.setup_outline();
             for button in [
                 self.favorite_button.upcast_ref::<gtk::Widget>(),
-                self.notes_button.upcast_ref(),
                 self.split_button.upcast_ref(),
                 self.tab_button.upcast_ref(),
                 self.new_tab_button.upcast_ref(),
@@ -232,7 +224,6 @@ mod imp {
             obj.setup_slash_shortcut();
             obj.setup_jump_bar();
             obj.setup_favorites();
-            obj.setup_notes();
             obj.setup_history();
             obj.setup_modes();
             obj.load_state();
@@ -266,10 +257,6 @@ impl LexWindow {
 
     pub fn settings(&self) -> &gio::Settings {
         self.imp().settings.get().expect("settings")
-    }
-
-    fn db_path() -> PathBuf {
-        Database::default_path()
     }
 
     // ------------------------------------------------------------------
@@ -401,18 +388,6 @@ impl LexWindow {
                 }
             })
             .build();
-        // Nur für Tests: Notiztext setzen bzw. Verlaufs-Popover öffnen.
-        let set_note = gio::ActionEntry::builder("set-note")
-            .parameter_type(Some(&String::static_variant_type()))
-            .activate(|win: &Self, _, param| {
-                if let Some(text) = param.and_then(|p| p.get::<String>()) {
-                    win.imp()
-                        .notes_view
-                        .buffer()
-                        .set_text(&text.replace("\\n", "\n"));
-                }
-            })
-            .build();
         let view_test = gio::ActionEntry::builder("view-test")
             .parameter_type(Some(&String::static_variant_type()))
             .activate(|win: &Self, _, param| {
@@ -437,17 +412,11 @@ impl LexWindow {
             .state(false.to_variant())
             .activate(|win: &Self, _, _| win.toggle_favorite())
             .build();
-        let notes = gio::ActionEntry::builder("toggle-notes")
-            .state(false.to_variant())
-            .activate(|win: &Self, _, _| {
-                let split = &win.imp().notes_split;
-                split.set_show_sidebar(!split.shows_sidebar());
-            })
-            .build();
         let clear_history = gio::ActionEntry::builder("clear-history")
             .activate(|win: &Self, _, _| win.clear_history())
             .build();
-        // Modus der Anwendung: „laws“ oder „cards“ (Modusleiste, Alt+1/Alt+2).
+        // Modus der Anwendung: „laws“, „cards“ oder „changes“ (Modusleiste,
+        // Alt+1 bis Alt+3).
         let mode = gio::ActionEntry::builder("mode")
             .parameter_type(Some(&String::static_variant_type()))
             .state("laws".to_variant())
@@ -477,7 +446,22 @@ impl LexWindow {
                 }
             })
             .build();
+        // Nur für Tests: Befehl an den Änderungen-Modus („select 1“, „scope
+        // range“, „next“ …) oder „import <Slug> <Datei>“, das eine lokale
+        // XML- oder Zip-Datei als neue Fassung einspielt.
+        let changes_test = gio::ActionEntry::builder("changes-test")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|win: &Self, _, param| {
+                if let Some(cmd) = param.and_then(|p| p.get::<String>()) {
+                    match cmd.strip_prefix("import ") {
+                        Some(rest) => win.import_local_version(rest),
+                        None => win.imp().changes.test_command(&cmd),
+                    }
+                }
+            })
+            .build();
         self.add_action_entries([
+            changes_test,
             download,
             check,
             prev,
@@ -499,14 +483,12 @@ impl LexWindow {
             quick_query,
             sidebar_page,
             scroll,
-            set_note,
             view_test,
             close_window,
             popup_history,
             center,
             update_all,
             favorite,
-            notes,
             clear_history,
             mode,
             cards_test,
@@ -519,9 +501,9 @@ impl LexWindow {
         let busy = imp.busy.get();
         let installed = !imp.laws.borrow().is_empty();
         let reader = self.reader();
-        // Im Karteikarten-Modus ruhen die Aktionen der Leseansicht, damit
-        // ihre Tastenkürzel dort nichts Unsichtbares auslösen.
-        let laws = !self.cards_mode();
+        // Außerhalb des Gesetze-Modus ruhen die Aktionen der Leseansicht,
+        // damit ihre Tastenkürzel dort nichts Unsichtbares auslösen.
+        let laws = self.laws_mode();
         let showing = laws && installed && !busy && reader.active_norm_id().is_some();
         let split = reader.split();
         for (name, enabled) in [
@@ -547,7 +529,6 @@ impl LexWindow {
                 !busy && !imp.pending_updates.borrow().is_empty(),
             ),
             ("toggle-favorite", showing),
-            ("toggle-notes", laws && installed),
             ("clear-history", !imp.history.borrow().is_empty()),
         ] {
             if let Some(action) = self.lookup_action(name) {
@@ -726,7 +707,7 @@ impl LexWindow {
                     || f.downcast_ref::<gtk::TextView>()
                         .is_some_and(|tv| tv.is_editable())
             });
-            if in_entry || win.cards_mode() {
+            if in_entry || !win.laws_mode() {
                 return glib::Propagation::Proceed;
             }
             if win
@@ -744,21 +725,66 @@ impl LexWindow {
     }
 
     // ------------------------------------------------------------------
-    // Modus: Gesetze oder Karteikarten
+    // Modus: Gesetze, Karteikarten oder Änderungen
     // ------------------------------------------------------------------
 
-    fn cards_mode(&self) -> bool {
-        self.imp().mode_stack.visible_child_name().as_deref() == Some("cards")
+    /// Name des sichtbaren Modus.
+    fn mode(&self) -> String {
+        self.imp()
+            .mode_stack
+            .visible_child_name()
+            .map_or_else(|| "laws".to_owned(), |name| name.to_string())
     }
 
-    /// Wechselt den Modus („laws“ oder „cards“).
+    fn laws_mode(&self) -> bool {
+        self.mode() == "laws"
+    }
+
+    /// Wechselt den Modus („laws“, „cards“ oder „changes“).
     fn set_mode(&self, mode: &str) {
-        if matches!(mode, "laws" | "cards") {
+        if matches!(mode, "laws" | "cards" | "changes") {
             self.imp().mode_stack.set_visible_child_name(mode);
         }
     }
 
-    /// Verbindet Modusleiste, Einstellung und Karteikarten-Modus.
+    /// Nur für Tests: spielt eine lokale Datei („<Slug> <Pfad>“, XML oder
+    /// Zip) als neue Fassung des Gesetzes ein, ohne Netzzugriff.
+    fn import_local_version(&self, spec: &str) {
+        let Some((slug, file)) = spec.trim().split_once(' ') else {
+            return;
+        };
+        let (slug, file) = (slug.to_owned(), file.trim().to_owned());
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                let path = Database::default_path();
+                let law = slug.clone();
+                let result = gio::spawn_blocking(move || -> Result<(), ImportError> {
+                    let bytes =
+                        std::fs::read(&file).map_err(|e| ImportError::Zip(e.to_string()))?;
+                    let xml = if file.ends_with(".zip") {
+                        importer::extract_xml(&bytes)?
+                    } else {
+                        String::from_utf8_lossy(&bytes).into_owned()
+                    };
+                    importer::import_xml(&path, &law, &xml).map(|_| ())
+                })
+                .await;
+                match result {
+                    Ok(Ok(())) => {
+                        if let Err(err) = win.remote_law_imported(&slug).await {
+                            log::warn!("Testimport {slug}: {err}");
+                        }
+                    }
+                    Ok(Err(err)) => log::warn!("Testimport {slug} fehlgeschlagen: {err}"),
+                    Err(_) => log::warn!("Testimport {slug} abgebrochen"),
+                }
+            }
+        ));
+    }
+
+    /// Verbindet Modusleiste, Einstellung, Karteikarten und Änderungen.
     fn setup_modes(&self) {
         let imp = self.imp();
         imp.mode_stack
@@ -783,11 +809,21 @@ impl LexWindow {
                         }
                     }
                     win.update_actions();
-                    if mode == "cards" {
-                        win.imp().flashcards.focus_study();
+                    match mode.as_str() {
+                        "cards" => win.imp().flashcards.focus_study(),
+                        "changes" => win.imp().changes.focus_list(),
+                        _ => {}
                     }
                 }
             ));
+        imp.changes.connect_open(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |slug, enbez| {
+                win.set_mode("laws");
+                win.open_favorite(slug, enbez);
+            }
+        ));
         imp.flashcards.connect_navigate(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -815,8 +851,9 @@ impl LexWindow {
                 ));
             }
         ));
-        if self.settings().string("mode") == "cards" {
-            self.set_mode("cards");
+        let mode = self.settings().string("mode");
+        if mode != "laws" {
+            self.set_mode(&mode);
         }
     }
 
@@ -846,51 +883,13 @@ impl LexWindow {
             return;
         }
         let inner = target.inner_target();
-        let label = target.label();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            async move {
-                let path = Self::db_path();
-                let key = law_key.clone();
-                let result = gio::spawn_blocking(move || -> Result<RefLookup, rusqlite::Error> {
-                    let db = Database::open(&path)?;
-                    let law = match &key {
-                        LawKey::Slug(slug) => db.law_by_slug(slug)?,
-                        LawKey::Abbrev(abbrev) => db.law_by_abbrev(abbrev)?,
-                    };
-                    let Some(law) = law else {
-                        return Ok(RefLookup::LawMissing);
-                    };
-                    for candidate in &candidates {
-                        if let Some(id) = db.norm_id_by_enbez(law.id, candidate)? {
-                            return Ok(RefLookup::Found(id));
-                        }
-                    }
-                    Ok(RefLookup::NormMissing)
-                })
-                .await;
-                match result {
-                    Ok(Ok(RefLookup::Found(id))) => {
-                        win.set_mode("laws");
-                        let reader = win.reader();
-                        let pane = reader.active_pane();
-                        reader.show_norm_in_pane_at(
-                            id,
-                            pane,
-                            Some(inner).filter(|t| !t.is_empty()),
-                        );
-                        win.reveal_content();
-                    }
-                    Ok(Ok(RefLookup::NormMissing)) => win.toast(
-                        &gettext("Verweis {label} wurde nicht gefunden.")
-                            .replace("{label}", &label),
-                    ),
-                    Ok(Ok(RefLookup::LawMissing)) => win.offer_law_download(&law_key),
-                    _ => log::warn!("Verweis {label} konnte nicht aufgelöst werden"),
-                }
-            }
-        ));
+        self.resolve_reference(law_key, candidates, target.label(), move |win, id| {
+            win.set_mode("laws");
+            let reader = win.reader();
+            let pane = reader.active_pane();
+            reader.show_norm_in_pane_at(id, pane, Some(inner).filter(|t| !t.is_empty()));
+            win.reveal_content();
+        });
     }
 
     // ------------------------------------------------------------------
@@ -904,7 +903,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 match gio::spawn_blocking(move || -> Result<Vec<LawInfo>, ImportError> {
                     Ok(Database::open(&path)?.laws()?)
                 })
@@ -930,6 +929,7 @@ impl LexWindow {
                 if !win.imp().laws.borrow().is_empty() {
                     win.restore_reader_state();
                 }
+                win.imp().loaded.set(true);
                 if win.should_check_updates_on_start() {
                     log::info!("Automatische Aktualisierungsprüfung beim Start");
                     win.start_update_check(false);
@@ -979,7 +979,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     importer::install_law(path.clone(), &slug, |p| win.show_progress(p)).await;
                 let in_batch = win.imp().update_batch.borrow().is_some();
@@ -1124,7 +1124,7 @@ impl LexWindow {
                 let mut up_to_date = Vec::new();
                 let mut failed: Vec<(String, ImportError)> = Vec::new();
                 for law in laws {
-                    let path = Self::db_path();
+                    let path = Database::default_path();
                     let result =
                         importer::check_update(path, &law.slug, |p| win.show_progress(p)).await;
                     match result {
@@ -1395,6 +1395,8 @@ impl LexWindow {
             .retain(|p| imp.laws.borrow().iter().any(|l| l.slug == p.slug));
         self.refresh_update_menu();
         self.refresh_download_center();
+        // Nach jedem Import kann eine neue Fassung dazugekommen sein.
+        imp.changes.refresh();
         let chosen = imp.laws.borrow().get(index as usize).cloned();
         match chosen {
             Some(law) if law.slug != previous || law.id != imp.outline_law.get() => {
@@ -1483,7 +1485,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || -> Result<OutlineData, rusqlite::Error> {
                         let db = Database::open(&path)?;
@@ -1686,19 +1688,22 @@ impl LexWindow {
                         win.sync_outline(info);
                         win.record_history(info);
                     }
-                    win.sync_notes_panel(info.as_ref());
                 }
                 *imp.last_reader.borrow_mut() = current;
                 win.update_actions();
             }
         ));
-        // Ohne Tabs bliebe die Inhaltsseite leer: neuen Tab mit erster Norm.
+        // Ohne Tabs bliebe die Inhaltsseite leer: neuer Tab mit erster Norm.
+        // Den Tab hat dann meist schon der Auswahlwechsel angelegt
+        // (`reader()`), aber noch ohne Norm.
         imp.tab_view.connect_page_detached(glib::clone!(
             #[weak(rename_to = win)]
             self,
             move |view, _, _| {
-                if view.n_pages() == 0 && !win.imp().laws.borrow().is_empty() {
-                    win.new_tab();
+                if view.n_pages() <= 1
+                    && !win.imp().laws.borrow().is_empty()
+                    && win.reader().active_norm_id().is_none()
+                {
                     win.open_first_norm();
                 }
                 win.update_actions();
@@ -1779,6 +1784,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             move |reader, _| {
+                win.imp().restored.set(true);
                 if !win.is_current(reader) {
                     return;
                 }
@@ -1788,7 +1794,6 @@ impl LexWindow {
                     win.sync_outline(info);
                     win.record_history(info);
                 }
-                win.sync_notes_panel(info.as_ref());
                 win.update_actions();
             }
         ));
@@ -1811,7 +1816,7 @@ impl LexWindow {
             return;
         };
         let law_key = match &target.law {
-            LawRef::Same => LawKey::Slug(info.law_slug.clone()),
+            LawRef::Same => LawKey::Slug(info.law_slug),
             LawRef::Abbrev(a) => LawKey::Abbrev(a.clone()),
             LawRef::Unknown => return,
         };
@@ -1829,12 +1834,35 @@ impl LexWindow {
             return;
         }
         let current_norm = info.norm.id;
-        let label = target.label();
+        self.resolve_reference(law_key, candidates, target.label(), move |win, id| {
+            let reader = win.reader();
+            let jump = Some(inner).filter(|t| !t.is_empty());
+            if other_pane {
+                reader.show_in_other_pane_at(id, jump);
+            } else if id == current_norm
+                && jump
+                    .as_ref()
+                    .is_some_and(|t| reader.jump_within(pane, id, t))
+            {
+                // Dieselbe Norm: nur zur Stelle scrollen, nichts neu laden.
+            } else {
+                reader.show_norm_in_pane_at(id, pane, jump);
+            }
+        });
+    }
+
+    fn resolve_reference(
+        &self,
+        law_key: LawKey,
+        candidates: Vec<String>,
+        label: String,
+        on_found: impl FnOnce(&Self, i64) + 'static,
+    ) {
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let key = law_key.clone();
                 let result = gio::spawn_blocking(move || -> Result<RefLookup, rusqlite::Error> {
                     let db = Database::open(&path)?;
@@ -1854,21 +1882,7 @@ impl LexWindow {
                 })
                 .await;
                 match result {
-                    Ok(Ok(RefLookup::Found(id))) => {
-                        let reader = win.reader();
-                        let jump = Some(inner.clone()).filter(|t| !t.is_empty());
-                        if other_pane {
-                            reader.show_in_other_pane_at(id, jump);
-                        } else if id == current_norm
-                            && jump
-                                .as_ref()
-                                .is_some_and(|t| reader.jump_within(pane, id, t))
-                        {
-                            // Dieselbe Norm: nur zur Stelle scrollen, nichts neu laden.
-                        } else {
-                            reader.show_norm_in_pane_at(id, pane, jump);
-                        }
-                    }
+                    Ok(Ok(RefLookup::Found(id))) => on_found(&win, id),
                     Ok(Ok(RefLookup::NormMissing)) => win.toast(
                         &gettext("Verweis {label} wurde nicht gefunden.")
                             .replace("{label}", &label),
@@ -1917,7 +1931,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let job = event.clone();
                 let result =
                     gio::spawn_blocking(move || -> Result<AnnotationEvent, rusqlite::Error> {
@@ -1957,6 +1971,272 @@ impl LexWindow {
                 }
             }
         ));
+    }
+
+    // ------------------------------------------------------------------
+    // Fernsteuerung durch den MCP-Server
+    // ------------------------------------------------------------------
+
+    /// Führt eine Anfrage aus und antwortet mit dem Zustand der Tabs.
+    pub async fn handle_remote(&self, request: Request) -> Result<Value, String> {
+        // Nach einem Kaltstart erst die gemerkten Tabs laden lassen, sonst
+        // überschreiben sie die gerade geöffnete Norm.
+        let settled = self
+            .wait_until(|win| {
+                let imp = win.imp();
+                imp.loaded.get()
+                    && !imp.busy.get()
+                    && (imp.restored.get() || imp.laws.borrow().is_empty())
+            })
+            .await;
+        if !settled {
+            return Err("Die Anwendung ist gerade beschäftigt (z. B. mit einem Download).".into());
+        }
+        match request {
+            Request::Open {
+                law,
+                norm,
+                target,
+                open_in,
+            } => self.remote_open(law, norm, target, open_in).await?,
+            Request::Close { law, norm } => {
+                let (closed, loading) = self.remote_close(law.as_deref(), norm.as_deref());
+                // Der letzte geschlossene Tab wird durch einen neuen ersetzt; in
+                // geteilten Tabs rückt die verbleibende Norm erst nach links.
+                self.wait_until(|win| {
+                    win.reader().active_norm_id().is_some()
+                        && loading
+                            .iter()
+                            .all(|(reader, id)| reader.active_norm_id() == Some(*id))
+                })
+                .await;
+                let mut state = self.remote_state();
+                state["closed"] = closed.into();
+                return Ok(state);
+            }
+            Request::State => {}
+            Request::Study { deck_id, browse } => {
+                self.set_mode("cards");
+                // Ein eben angelegter Stapel erscheint erst nach dem Neuladen.
+                if !self
+                    .wait_until(|win| win.imp().flashcards.open_deck(deck_id, browse))
+                    .await
+                {
+                    return Err("Der Kartenstapel wurde nicht gefunden.".into());
+                }
+                self.present();
+            }
+            Request::Quit => {
+                // Erst antworten, dann schließen: Mit dem Fenster endet die App.
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move || win.close()
+                ));
+                return Ok(json!({ "running": false }));
+            }
+            Request::AnnotationChanged { annotation } => {
+                let law_id = self
+                    .imp()
+                    .laws
+                    .borrow()
+                    .iter()
+                    .find(|l| l.slug == annotation.law)
+                    .map(|l| l.id);
+                if let Some(law_id) = law_id {
+                    for reader in self.readers() {
+                        reader.apply_annotation(law_id, &annotation);
+                    }
+                }
+            }
+            Request::AnnotationDeleted { id } => {
+                for reader in self.readers() {
+                    reader.remove_annotation(id);
+                }
+            }
+            Request::LawImported { slug } => self.remote_law_imported(&slug).await?,
+            Request::CardsChanged => self.imp().flashcards.refresh(),
+        }
+        Ok(self.remote_state())
+    }
+
+    /// Wartet bis zu zehn Sekunden, ohne die Oberfläche zu blockieren.
+    async fn wait_until(&self, condition: impl Fn(&Self) -> bool) -> bool {
+        for _ in 0..200 {
+            if condition(self) {
+                return true;
+            }
+            glib::timeout_future(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    async fn remote_open(
+        &self,
+        law: String,
+        norm: String,
+        target: JumpTarget,
+        open_in: OpenIn,
+    ) -> Result<(), String> {
+        let path = Database::default_path();
+        let (slug, enbez) = (law.clone(), norm.clone());
+        let id = gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
+            let db = Database::open(&path)?;
+            match db.law_by_slug(&slug)? {
+                Some(law) => db.norm_id_by_enbez(law.id, &enbez),
+                None => Ok(None),
+            }
+        })
+        .await
+        .map_err(|_| "Die Suche nach der Norm wurde abgebrochen.".to_owned())?
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("Norm {norm} ({law}) wurde nicht gefunden."))?;
+        self.set_mode("laws");
+        let target = Some(target).filter(|t| !t.is_empty());
+        let shown = |reader: &LexReader| {
+            (0..=1u32).find(|pane| reader.pane_info(*pane).is_some_and(|p| p.norm.id == id))
+        };
+        match open_in {
+            OpenIn::Tab => {
+                let open = self
+                    .readers()
+                    .into_iter()
+                    .find_map(|r| shown(&r).map(|pane| (r, pane)));
+                let (reader, pane) = match open {
+                    Some((reader, pane)) => {
+                        if let Some(page) = self.page_of(&reader) {
+                            self.imp().tab_view.set_selected_page(&page);
+                        }
+                        reader.set_active_pane(pane);
+                        (reader, pane)
+                    }
+                    None => (self.new_tab(), 0),
+                };
+                reader.show_norm_in_pane_at(id, pane, target);
+            }
+            OpenIn::Current => {
+                let reader = self.reader();
+                reader.show_norm_in_pane_at(id, reader.active_pane(), target);
+            }
+            OpenIn::Split => self.reader().show_in_other_pane_at(id, target),
+        }
+        self.reveal_content();
+        self.present();
+        if self
+            .wait_until(|win| win.reader().active_norm_id() == Some(id))
+            .await
+        {
+            Ok(())
+        } else {
+            Err(format!("Norm {norm} konnte nicht angezeigt werden."))
+        }
+    }
+
+    /// Schließt passende Ansichten und liefert ihre Titel. In einem
+    /// geteilten Tab bleibt die nicht betroffene Ansicht stehen; muss sie
+    /// dafür neu geladen werden, steht sie mit ihrer Norm im zweiten Wert.
+    fn remote_close(
+        &self,
+        law: Option<&str>,
+        norm: Option<&str>,
+    ) -> (Vec<String>, Vec<(LexReader, i64)>) {
+        let mut closed = Vec::new();
+        let mut loading = Vec::new();
+        let view = &self.imp().tab_view;
+        let title = |p: &PaneInfo| {
+            format!(
+                "{} {}",
+                p.norm.enbez.as_deref().unwrap_or_default(),
+                p.law_abbrev
+            )
+        };
+        let Some(law) = law else {
+            let reader = self.reader();
+            let panes = [reader.pane_info(0), reader.pane_info(1)];
+            closed.extend(panes.iter().flatten().map(title));
+            self.close_current_tab();
+            return (closed, loading);
+        };
+        let matches = |p: &PaneInfo| {
+            p.law_slug == law && norm.is_none_or(|n| p.norm.enbez.as_deref() == Some(n))
+        };
+        for reader in self.readers() {
+            let panes = [reader.pane_info(0), reader.pane_info(1)];
+            let hits: Vec<bool> = panes
+                .iter()
+                .map(|p| p.as_ref().is_some_and(matches))
+                .collect();
+            closed.extend(panes.iter().flatten().filter(|p| matches(p)).map(title));
+            match (&panes, hits.as_slice()) {
+                (_, [false, false]) => {}
+                ([Some(_), Some(_)], [false, true]) => reader.set_split(false),
+                ([Some(_), Some(remaining)], [true, false]) => {
+                    let id = remaining.norm.id;
+                    reader.set_split(false);
+                    reader.show_norm_in_pane(id, 0);
+                    loading.push((reader, id));
+                }
+                _ => {
+                    if let Some(page) = self.page_of(&reader) {
+                        view.close_page(&page);
+                    }
+                }
+            }
+        }
+        (closed, loading)
+    }
+
+    /// Ein anderer Prozess hat ein Gesetz importiert: wie nach einem
+    /// eigenen Import Gesetzesliste, Gliederung und Ansichten nachladen.
+    async fn remote_law_imported(&self, slug: &str) -> Result<(), String> {
+        let path = Database::default_path();
+        let laws = gio::spawn_blocking(move || Database::open(&path)?.laws())
+            .await
+            .map_err(|_| "Das Lesen der Gesetze wurde abgebrochen.".to_owned())?
+            .map_err(|e| e.to_string())?;
+        let law_id = laws.iter().find(|l| l.slug == slug).map(|l| l.id);
+        let toast_visible = self.imp().update_toast.borrow().is_some();
+        self.remove_pending_update(slug);
+        self.set_laws(laws);
+        self.show_state();
+        if toast_visible {
+            // Die Meldung nennt sonst weiterhin das eben aktualisierte Gesetz.
+            self.show_update_toast();
+        }
+        if let Some(law_id) = law_id {
+            self.reload_after_import(slug, law_id);
+        }
+        Ok(())
+    }
+
+    fn remote_state(&self) -> Value {
+        let current = self.reader();
+        let tabs: Vec<Value> = self
+            .readers()
+            .iter()
+            .map(|reader| {
+                let panes: Vec<Value> = (0..=1u32)
+                    .filter_map(|pane| {
+                        let info = reader.pane_info(pane)?;
+                        Some(json!({
+                            "citation": format!(
+                                "{} {}",
+                                info.norm.enbez.as_deref().unwrap_or_default(),
+                                info.law_abbrev
+                            ),
+                            "title": info.norm.titel,
+                            "active": pane == reader.active_pane(),
+                        }))
+                    })
+                    .collect();
+                json!({ "active": *reader == current, "views": panes })
+            })
+            .collect();
+        json!({
+            "running": true,
+            "mode": self.mode(),
+            "tabs": tabs,
+        })
     }
 
     // ------------------------------------------------------------------
@@ -2064,164 +2344,13 @@ impl LexWindow {
         }
     }
 
-    /// Vor dem Beenden: Tabs, Verlauf und eine offene Notiz sichern.
+    /// Vor dem Beenden: Tabs, Verlauf und Inline-Notizen sichern.
     pub fn save_state_before_quit(&self) {
-        self.flush_note();
         for reader in self.readers() {
             reader.flush_note_edits();
         }
         self.save_history();
         self.save_reader_state();
-    }
-
-    // ------------------------------------------------------------------
-    // Notizen (Schema) zur Norm
-    // ------------------------------------------------------------------
-
-    fn setup_notes(&self) {
-        let imp = self.imp();
-        imp.notes_view.buffer().connect_changed(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            move |_| {
-                let imp = win.imp();
-                if imp.note_loading.get() {
-                    return;
-                }
-                imp.note_dirty.set(true);
-                if let Some(id) = imp.note_timer.borrow_mut().take() {
-                    id.remove();
-                }
-                let id = glib::timeout_add_local_once(
-                    std::time::Duration::from_millis(NOTE_SAVE_DELAY_MS),
-                    glib::clone!(
-                        #[weak]
-                        win,
-                        move || {
-                            win.imp().note_timer.borrow_mut().take();
-                            win.flush_note();
-                        }
-                    ),
-                );
-                *imp.note_timer.borrow_mut() = Some(id);
-            }
-        ));
-        imp.notes_split.connect_show_sidebar_notify(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            move |split| {
-                let shown = split.shows_sidebar();
-                if let Some(action) = win
-                    .lookup_action("toggle-notes")
-                    .and_downcast::<gio::SimpleAction>()
-                {
-                    action.set_state(&shown.to_variant());
-                }
-                if shown {
-                    let info = win.reader().active_info();
-                    win.sync_notes_panel(info.as_ref());
-                    win.imp().notes_view.grab_focus();
-                } else {
-                    win.flush_note();
-                }
-            }
-        ));
-    }
-
-    /// Lädt die Notiz der aktiven Norm ins Panel (nur bei Wechsel der Norm).
-    fn sync_notes_panel(&self, info: Option<&PaneInfo>) {
-        let imp = self.imp();
-        let target = info.and_then(|p| {
-            p.norm
-                .enbez
-                .clone()
-                .map(|e| (p.law_slug.clone(), e, p.norm.law_id))
-        });
-        if *imp.note_target.borrow() == target {
-            return;
-        }
-        self.flush_note();
-        *imp.note_target.borrow_mut() = target.clone();
-        let Some((slug, enbez, _)) = target else {
-            imp.notes_title.set_subtitle("");
-            self.set_note_text("");
-            imp.notes_view.set_sensitive(false);
-            return;
-        };
-        imp.notes_view.set_sensitive(true);
-        imp.notes_title.set_subtitle(&format!(
-            "{enbez} {}",
-            info.map(|p| p.law_abbrev.as_str()).unwrap_or("")
-        ));
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = win)]
-            self,
-            async move {
-                let path = Self::db_path();
-                let (lookup_slug, lookup_enbez) = (slug.clone(), enbez.clone());
-                let result = gio::spawn_blocking(move || {
-                    Database::open(&path)?.norm_note(&lookup_slug, &lookup_enbez)
-                })
-                .await;
-                let still_current = win
-                    .imp()
-                    .note_target
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|(s, e, _)| *s == slug && *e == enbez);
-                if !still_current {
-                    return;
-                }
-                let text = match result {
-                    Ok(Ok(Some(a))) => a.note.unwrap_or_default(),
-                    _ => String::new(),
-                };
-                win.set_note_text(&text);
-            }
-        ));
-    }
-
-    fn set_note_text(&self, text: &str) {
-        let imp = self.imp();
-        imp.note_loading.set(true);
-        imp.notes_view.buffer().set_text(text);
-        imp.note_loading.set(false);
-        imp.note_dirty.set(false);
-    }
-
-    /// Speichert eine geänderte Notiz sofort und aktualisiert die Anzeige
-    /// in allen Tabs.
-    fn flush_note(&self) {
-        let imp = self.imp();
-        if let Some(id) = imp.note_timer.borrow_mut().take() {
-            id.remove();
-        }
-        if !imp.note_dirty.get() {
-            return;
-        }
-        imp.note_dirty.set(false);
-        let Some((slug, enbez, law_id)) = imp.note_target.borrow().clone() else {
-            return;
-        };
-        let buffer = imp.notes_view.buffer();
-        let text = buffer
-            .text(&buffer.start_iter(), &buffer.end_iter(), false)
-            .to_string();
-        // Kurzer synchroner Schreibzugriff, damit die Reihenfolge der
-        // Speichervorgänge sicher ist (auch beim Beenden).
-        match Database::open(&Self::db_path()).and_then(|db| db.set_norm_note(&slug, &enbez, &text))
-        {
-            Ok(()) => {
-                let shown = (!text.trim().is_empty()).then_some(text.trim_end());
-                for reader in self.readers() {
-                    reader.set_note(law_id, &enbez, shown);
-                }
-            }
-            Err(err) => self.toast_error(
-                &gettext("Notiz konnte nicht gespeichert werden"),
-                &ImportError::Db(err),
-            ),
-        }
     }
 
     fn update_header(&self) {
@@ -2247,7 +2376,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || Database::open(&path)?.first_norm_id(law_id)).await;
                 if let Ok(Ok(Some(id))) = result {
@@ -2266,7 +2395,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = query.clone();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.quick_search(&lookup, preferred, 1)
@@ -2304,7 +2433,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
                         Database::open(&path)?.neighbor_norm(current, direction)
@@ -2344,7 +2473,7 @@ impl LexWindow {
             .collect();
         for (reader, pane, enbez) in showing {
             glib::spawn_future_local(async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = enbez.clone();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.norm_id_by_enbez(law_id, &lookup)
@@ -2413,14 +2542,12 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
-                let result =
-                    gio::spawn_blocking(move || Database::open(&path)?.all_annotations()).await;
-                if let Ok(Ok(all)) = result {
-                    let favorites = all
-                        .into_iter()
-                        .filter(|a| a.kind == AnnotationKind::Bookmark)
-                        .collect();
+                let path = Database::default_path();
+                let result = gio::spawn_blocking(move || {
+                    Database::open(&path)?.annotations_by_kind(Some(AnnotationKind::Bookmark))
+                })
+                .await;
+                if let Ok(Ok(favorites)) = result {
                     win.set_favorites(favorites);
                 }
             }
@@ -2498,7 +2625,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result = gio::spawn_blocking(move || {
                     Database::open(&path)?.insert_annotation(&annotation)
                 })
@@ -2520,7 +2647,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let result =
                     gio::spawn_blocking(move || Database::open(&path)?.delete_annotation(id)).await;
                 match result {
@@ -2543,7 +2670,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let lookup = enbez.clone();
                 let result =
                     gio::spawn_blocking(move || -> Result<Option<i64>, rusqlite::Error> {
@@ -2666,7 +2793,7 @@ impl LexWindow {
             #[weak(rename_to = win)]
             self,
             async move {
-                let path = Self::db_path();
+                let path = Database::default_path();
                 let tabs = state.tabs.clone();
                 let resolved = gio::spawn_blocking(
                     move || -> Result<Vec<Vec<Option<i64>>>, rusqlite::Error> {

@@ -5,8 +5,8 @@ Die automatische Prüfung läuft auf macOS 15 mit Apple Silicon. Für die manuel
 ## Vorbereitung
 
 1. Ein separates Benutzerkonto oder ausschließlich entbehrliche Testdaten verwenden. Entwicklungsstände können dieselbe lokale Datenbank öffnen. Keine vertraulichen Fälle oder Lernkarten für den Bericht verwenden.
-2. Im erfolgreichen macOS-Lauf unter „Artifacts“ die Datei `Gesetze-macOS-arm64.zip` und die zugehörige `.sha256` herunterladen. GitHub verlangt dafür eine Anmeldung. Alternativ beide unveränderten Dateien direkt von der Projektleitung beziehen. Buildkennung und Datum notieren.
-3. Im Terminal im Downloadordner optional `shasum -a 256 -c Gesetze-macOS-arm64.zip.sha256` ausführen. Bei einer Abweichung abbrechen. Die Prüfsumme bestätigt die Übertragung, die Herkunft muss separat feststehen.
+2. Im Pre-Release das ZIP mit der Endung `-macos-arm64.zip` und `SHA256SUMS` herunterladen. Alternativ im erfolgreichen macOS-Lauf unter „Artifacts“ die Datei `Gesetze-macOS-arm64.zip` und die zugehörige `.sha256` herunterladen. GitHub verlangt dafür eine Anmeldung. Alternativ beide unveränderten Dateien direkt von der Projektleitung beziehen. Buildkennung und Datum notieren.
+3. Für das Pre-Release im Downloadordner mit `grep 'macos-arm64.zip$' SHA256SUMS | shasum -a 256 -c -` den Eintrag für das Mac-ZIP prüfen. Für das Actions-Artefakt optional `shasum -a 256 -c Gesetze-macOS-arm64.zip.sha256` ausführen. Bei einer Abweichung abbrechen. Die Prüfsumme bestätigt die Übertragung, die Herkunft muss separat feststehen.
 4. Das ZIP im Finder entpacken und Gesetze in „Programme“ verschieben. Weder Homebrew noch Rust oder GTK installieren. Die App ist ad hoc signiert und nicht notarisiert. Beim ersten Start kann macOS eine Warnung zeigen. Den genauen Wortlaut notieren. Nur bei eindeutig geprüfter Herkunft die Freigabe für diese einzelne App in „Datenschutz & Sicherheit“ verwenden. Keine globalen Sicherheitseinstellungen ändern.
 
 ## Prüfliste
@@ -15,7 +15,7 @@ Für jeden Punkt **bestanden**, **Fehler** oder **nicht geprüft** festhalten.
 
 - [ ] **Erststart** – Aus dem Finder starten. Fenster, Dock-Symbol und Beschriftungen sind sichtbar. Die Version im Infodialog stimmt mit dem getesteten Build überein.
 - [ ] **Gesetze** – BGB herunterladen und § 1 öffnen. Über ⌘K „Volljährigkeit“ suchen. ⌘Eingabe öffnet den Treffer rechts. ⌘Klick auf einen Normverweis prüfen. Bei einem Netzwerkfehler dieselbe Quelle im Browser auf Erreichbarkeit prüfen.
-- [ ] **Bedienung** – Mit ⌘T einen Tab öffnen, mit Ctrl+Tab wechseln und mit ⌘W schließen. ⌘D, ⌘⇧N und ⌘⇧D für Favoriten, Notizen und geteilte Ansicht prüfen. Mit dem Trackpad scrollen, Text auswählen und mit ⌘C kopieren.
+- [ ] **Bedienung** – Mit ⌘T einen Tab öffnen, mit Ctrl+Tab wechseln und mit ⌘W schließen. ⌘D und ⌘⇧D für Favoriten und geteilte Ansicht prüfen. Mit ⌥3 zum Fassungsvergleich wechseln. Mit dem Trackpad scrollen, Text auswählen und mit ⌘C kopieren.
 - [ ] **Darstellung** – Fenster verkleinern, maximieren und Vollbild prüfen. Hell- und Dunkelmodus, Retina-Schärfe, Icons und Schriftzoom mit ⌘Plus, ⌘Minus und ⌘0 beurteilen.
 - [ ] **Speichern** – Testnotiz und Markierung anlegen, mit ⌘Komma die Sprache ändern. Fenster schließen und über das Dock wieder öffnen. Mit ⌘Q beenden, neu starten und Sprache, Favorit, Notiz und Markierung prüfen.
 - [ ] **Karten** – Ein eigenes kleines Anki-Paket über die Dateiauswahl importieren, Karte umdrehen und bewerten. Nach einem Neustart Stapel und Lernfortschritt prüfen.

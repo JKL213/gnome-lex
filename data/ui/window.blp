@@ -29,7 +29,6 @@ template $LexWindow : Adw.ApplicationWindow {
       sidebar_switcher_bar.reveal: false;
       sidebar_switcher_inline.visible: true;
       split_view.collapsed: true;
-      notes_split.collapsed: true;
       jump_bar.compact: true;
       split_button.visible: false;
       history_button.visible: false;
@@ -41,7 +40,8 @@ template $LexWindow : Adw.ApplicationWindow {
     child: Box {
       orientation: horizontal;
 
-      // Modusleiste am linken Rand: Gesetze lesen oder Karteikarten lernen.
+      // Modusleiste am linken Rand: Gesetze lesen, Karteikarten lernen oder
+      // Änderungen zwischen den Fassungen vergleichen.
       // Bei Schmalbreite übernimmt die Leiste am unteren Rand.
       WindowHandle mode_rail {
         styles [
@@ -122,6 +122,36 @@ template $LexWindow : Adw.ApplicationWindow {
                 styles [
                   "mode-badge",
                   "numeric",
+                ]
+              }
+            };
+          }
+
+          ToggleButton {
+            tooltip-text: _("Änderungen (Alt+3)");
+            action-name: "win.mode";
+            action-target: "'changes'";
+            focus-on-click: false;
+
+            styles [
+              "flat",
+              "mode-button",
+            ]
+
+            child: Box {
+              orientation: vertical;
+              spacing: 3;
+
+              Image {
+                icon-name: "commit-graph-symbolic";
+                pixel-size: 22;
+              }
+
+              Label {
+                label: C_("Modus", "Änderungen");
+
+                styles [
+                  "mode-label",
                 ]
               }
             };
@@ -280,69 +310,13 @@ template $LexWindow : Adw.ApplicationWindow {
                       title: _("Norm");
                       tag: "content";
 
-                      // Rechts einblendbares Panel für die eigene Notiz (Schema) zur Norm.
-                      child: Adw.OverlaySplitView notes_split {
-                        sidebar-position: end;
-                        show-sidebar: false;
-                        min-sidebar-width: 260;
-                        max-sidebar-width: 440;
-                        sidebar-width-fraction: 0.32;
+                      // Tabs: Übersicht um die Werkzeugleiste, Tab-Leiste unter der
+                      // Kopfleiste (nur bei mehreren Tabs sichtbar), je Tab eine Leseansicht.
+                      child: Adw.TabOverview tab_overview {
+                        view: tab_view;
+                        enable-new-tab: true;
 
-                        sidebar: Adw.ToolbarView {
-                          [top]
-                          Adw.HeaderBar {
-                            show-start-title-buttons: false;
-                            show-end-title-buttons: false;
-
-                            title-widget: Adw.WindowTitle notes_title {
-                              title: _("Schema / Notiz");
-                              subtitle: "";
-                            };
-
-                            [end]
-                            Button {
-                              icon-name: "window-close-symbolic";
-                              tooltip-text: _("Panel schließen");
-                              action-name: "win.toggle-notes";
-                            }
-                          }
-
-                          content: ScrolledWindow {
-                            hscrollbar-policy: never;
-                            vexpand: true;
-
-                            child: TextView notes_view {
-                              wrap-mode: word_char;
-                              accepts-tab: false;
-                              top-margin: 8;
-                              bottom-margin: 8;
-                              left-margin: 8;
-                              right-margin: 8;
-
-                              styles ["notes-view"]
-                            };
-                          };
-
-                          [bottom]
-                          Label notes_hint {
-                            label: _("Wird automatisch gespeichert und unter der Überschrift der Norm angezeigt.");
-                            wrap: true;
-                            margin-top: 6;
-                            margin-bottom: 8;
-                            margin-start: 12;
-                            margin-end: 12;
-
-                            styles ["dim-label", "caption"]
-                          }
-                        };
-
-                        // Tabs: Übersicht um die Werkzeugleiste, Tab-Leiste unter der
-                        // Kopfleiste (nur bei mehreren Tabs sichtbar), je Tab eine Leseansicht.
-                        content: Adw.TabOverview tab_overview {
-                          view: tab_view;
-                          enable-new-tab: true;
-
-                          child: Adw.ToolbarView {
+                        child: Adw.ToolbarView {
                           [top]
                           Adw.HeaderBar {
                             [start]
@@ -419,13 +393,6 @@ template $LexWindow : Adw.ApplicationWindow {
                             }
 
                             [end]
-                            ToggleButton notes_button {
-                              icon-name: "document-edit-symbolic";
-                              tooltip-text: _("Schema / Notiz ({shortcut})");
-                              action-name: "win.toggle-notes";
-                            }
-
-                            [end]
                             ToggleButton split_button {
                               icon-name: "view-dual-symbolic";
                               tooltip-text: _("Geteilte Ansicht ({shortcut})");
@@ -454,7 +421,6 @@ template $LexWindow : Adw.ApplicationWindow {
                           }
 
                           content: Adw.TabView tab_view {};
-                          };
                         };
                       };
                     };
@@ -469,6 +435,14 @@ template $LexWindow : Adw.ApplicationWindow {
             icon-name: "index-cards-symbolic";
 
             child: $LexFlashcards flashcards {};
+          }
+
+          Adw.ViewStackPage {
+            name: "changes";
+            title: C_("Modus", "Änderungen");
+            icon-name: "commit-graph-symbolic";
+
+            child: $LexChanges changes {};
           }
         };
 
@@ -498,10 +472,6 @@ menu primary_menu {
     item {
       label: _("_Favorit");
       action: "win.toggle-favorite";
-    }
-    item {
-      label: _("Schema / _Notiz");
-      action: "win.toggle-notes";
     }
   }
   section {

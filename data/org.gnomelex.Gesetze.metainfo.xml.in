@@ -17,6 +17,11 @@
       Fächerprinzip der Lernkartei abgefragt. Normzitate auf den Karten
       führen direkt in den Gesetzestext.
     </p>
+    <p>
+      Der Änderungen-Modus vergleicht die Fassungen eines Gesetzes wie eine
+      Versionsverwaltung: Ein Graph zeigt die eingespielten Fassungen, der
+      Vergleich Norm für Norm, welche Wörter entfallen und welche neu sind.
+    </p>
   </description>
   <launchable type="desktop-id">@app_id@.desktop</launchable>
   <url type="homepage">https://github.com/gnome-lex/gnome-lex</url>
@@ -38,7 +43,17 @@
     <control>touch</control>
   </supports>
   <releases>
-    <release version="0.1.0" date="2026-09-22">
+    <release version="@version@" type="development" date="2026-12-31">
+      <description>
+        <p>Neuer Änderungen-Modus: Die Fassungen eines Gesetzes lassen sich wie in einer Versionsverwaltung vergleichen, mit einem Graphen der eingespielten Fassungen und einem Vergleich Norm für Norm. Die Änderungen werden ein Jahr aufbewahrt; die Dauer ist einstellbar.</p>
+      </description>
+    </release>
+    <release version="v0.02.0000-dev" type="development" date="2026-12-22">
+      <description>
+        <p>KI-Agenten können Gesetze öffnen, lesen und durchsuchen sowie Notizen und Karteikarten anlegen (MCP-Server). Paragraphen des EGBGB sind jetzt über ihren Artikel eindeutig bezeichnet.</p>
+      </description>
+    </release>
+    <release version="v0.01.0000-dev" type="development" date="2026-09-22">
       <description>
         <p>Erste Version: BGB lesen, suchen, verweisen, annotieren.</p>
       </description>

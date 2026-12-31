@@ -968,7 +968,6 @@ mod tests {
                 titel: Some(titel.into()),
                 ..Default::default()
             },
-            law_slug: abbrev.to_lowercase(),
             law_abbrev: abbrev.into(),
         }
     }

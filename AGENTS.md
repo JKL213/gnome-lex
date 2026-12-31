@@ -6,7 +6,8 @@ Hinweise für KI-Agenten und Mitwirkende, die an diesem Repository arbeiten.
 
 GNOME-Desktop-Anwendung zum Lesen und Annotieren deutscher Bundesgesetze
 (zunächst BGB), ergänzt um einen Karteikarten-Modus zum Lernen (Import von
-Anki-Paketen). Rust, GTK 4, libadwaita, Blueprint, Meson, Flatpak.
+Anki-Paketen) und einen Änderungen-Modus, der die Fassungen eines Gesetzes
+wie eine Versionsverwaltung vergleicht. Rust, GTK 4, libadwaita, Blueprint, Meson, Flatpak.
 App-ID: `org.gnomelex.Gesetze`. Binärname: `gesetze`.
 
 ## Harte Regeln
@@ -26,6 +27,19 @@ App-ID: `org.gnomelex.Gesetze`. Binärname: `gesetze`.
 - Texte in der UI über `gettext` (`gettextrs`) übersetzbar halten; neue
   Quelldateien mit UI-Strings in `po/POTFILES` eintragen.
 - GNOME Human Interface Guidelines beachten.
+
+## Versionierung
+
+Ab Einführung dieser Regel gilt für alle Agenten und Mitwirkenden im gesamten
+Repository die Datei `VERSION` als Quelle der Projektversion. Verwende exakt
+`vX.XX.XXXX-dev` (eine, zwei und vier ASCII-Ziffern, mit führenden Nullen).
+Neue Git-Tags müssen exakt dem Dateiinhalt entsprechen. Keine weiteren
+Suffixe oder Commit-Hashes anhängen. Historische Tags bleiben unverändert.
+
+Bei Versionsänderungen auch die Paketversion in `Cargo.toml` und `Cargo.lock`
+synchronisieren. Cargo benötigt SemVer, z. B. `0.1.0-dev` für `v0.01.0000-dev`.
+Abhängigkeiten und Datenbankschema behalten ihre eigene Versionierung.
+Prüfe Änderungen mit `python3 build-aux/check-version.py` (Python ab 3.11).
 
 ## Qualitätssicherung
 
@@ -50,6 +64,9 @@ bekommen einen Test.
 | `src/model/`     | Block-Modell des Normtexts, GObject-Datenobjekte        |
 | `src/refs/`      | Erkennung von Normverweisen                             |
 | `src/cards/`     | Karteikarten: Anki-Import, Vorlagen, HTML, Lernkartei   |
+| `src/versions/`  | Fassungsvergleich: Zeilen- und Wortvergleich, Graph     |
+| `src/mcp/`       | MCP-Server (`gesetze mcp`), siehe `docs/MCP.md`         |
+| `src/remote.rs`  | D-Bus-Fernsteuerung des Fensters durch den MCP-Server   |
 | `src/widgets/`   | Eigene Widgets                                          |
 | `src/window.rs`  | Hauptfenster                                            |
 | `src/application.rs` | AdwApplication, Aktionen, Dialoge                   |

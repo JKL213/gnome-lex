@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2026 Gnome Lex
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// Ressourcen der Windows-EXE: Programmsymbol (Explorer, Taskleiste,
+// Verknuepfungen) und Versionsangaben. build.rs ersetzt die @...@-Platzhalter
+// und schreibt das Ergebnis nach OUT_DIR.
+
+#include <winver.h>
+
+1 ICON "@ICON@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     @VERSION_BINARY@
+PRODUCTVERSION  @VERSION_BINARY@
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       VS_FF_PRERELEASE
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040704b0"
+        BEGIN
+            VALUE "FileDescription",  "Gesetze"
+            VALUE "FileVersion",      "@VERSION@"
+            VALUE "InternalName",     "gesetze"
+            VALUE "LegalCopyright",   "LGPL-3.0-or-later"
+            VALUE "OriginalFilename", "gesetze.exe"
+            VALUE "ProductName",      "Gesetze"
+            VALUE "ProductVersion",   "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0407, 1200
+    END
+END

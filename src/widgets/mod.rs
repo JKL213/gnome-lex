@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Eigene Widgets: Gliederungsbaum, Normansicht, Leseansicht, Sprungleiste
-//! sowie Karteikarte, Kartenstapel, Karteikasten und Lernansicht.
+//! sowie Karteikarte, Kartenstapel, Karteikasten und Lernansicht; dazu der
+//! Fassungsvergleich mit dem Graphen der Fassungen.
 
 pub mod card_stack;
+pub mod changes;
+pub mod commit_graph;
 pub mod download_center;
 pub mod flashcards;
 pub mod hint_gutter;
@@ -18,6 +21,7 @@ pub mod preferences;
 pub mod reader;
 
 pub use card_stack::LexCardStack;
+pub use changes::LexChanges;
 pub use download_center::LexDownloadCenter;
 pub use flashcards::LexFlashcards;
 pub use index_card::LexIndexCard;

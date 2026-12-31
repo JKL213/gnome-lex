@@ -7,8 +7,10 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use serde_json::Value;
 
 use crate::config::{APP_ID, VERSION};
+use crate::remote::Request;
 use crate::widgets::{
     preferences::{apply_color_scheme, apply_reading_font},
     LexPreferences,
@@ -33,6 +35,15 @@ mod imp {
     impl ObjectImpl for LexApplication {}
 
     impl ApplicationImpl for LexApplication {
+        fn dbus_register(
+            &self,
+            connection: &gio::DBusConnection,
+            object_path: &str,
+        ) -> Result<(), glib::Error> {
+            self.parent_dbus_register(connection, object_path)?;
+            crate::remote::export(&self.obj(), connection, object_path)
+        }
+
         fn activate(&self) {
             let app = self.obj();
             if let Some(window) = app
@@ -76,6 +87,8 @@ mod imp {
 
         fn startup(&self) {
             self.parent_startup();
+            #[cfg(windows)]
+            crate::windows::apply_gnome_settings();
             let app = self.obj();
             app.setup_actions();
             app.setup_accels();
@@ -108,6 +121,19 @@ impl LexApplication {
             .property("application-id", APP_ID)
             .property("flags", gio::ApplicationFlags::HANDLES_OPEN)
             .build()
+    }
+
+    /// Führt eine Anfrage des MCP-Servers aus (siehe [`crate::remote`]). Nur
+    /// das Öffnen legt bei Bedarf ein Fenster an.
+    pub async fn handle_remote(&self, request: Request) -> Result<Value, String> {
+        let opens = matches!(request, Request::Open { .. } | Request::Study { .. });
+        if opens && self.active_window().is_none() {
+            self.activate();
+        }
+        match self.active_window().and_downcast::<LexWindow>() {
+            Some(window) => window.handle_remote(request).await,
+            None => Ok(serde_json::json!({ "running": false })),
+        }
     }
 
     fn setup_actions(&self) {
@@ -196,7 +222,7 @@ impl LexApplication {
     /// Übersicht der Tastenkürzel (`Adw.ShortcutsDialog`).
     fn show_shortcuts(&self) {
         let dialog = adw::ShortcutsDialog::new();
-        let sections: [(&str, &[(&str, &str)]); 5] = [
+        let sections: [(&str, &[(&str, &str)]); 6] = [
             (
                 &gettext("Navigation"),
                 &[
@@ -206,10 +232,6 @@ impl LexApplication {
                     (
                         &gettext("Favorit setzen oder entfernen"),
                         "win.toggle-favorite",
-                    ),
-                    (
-                        &gettext("Notiz / Schema ein- oder ausblenden"),
-                        "win.toggle-notes",
                     ),
                 ],
             ),
@@ -240,6 +262,13 @@ impl LexApplication {
                 ],
             ),
             (
+                &gettext("Änderungen"),
+                &[
+                    (&gettext("Nächste geänderte Norm"), "j"),
+                    (&gettext("Vorherige geänderte Norm"), "k"),
+                ],
+            ),
+            (
                 &gettext("Schrift"),
                 &[
                     (&gettext("Vergrößern"), "win.zoom-in"),
@@ -252,6 +281,7 @@ impl LexApplication {
                 &[
                     (&gettext("Modus Gesetze"), "win.mode::laws"),
                     (&gettext("Modus Karteikarten"), "win.mode::cards"),
+                    (&gettext("Modus Änderungen"), "win.mode::changes"),
                     (&gettext("Einstellungen"), "app.preferences"),
                     (&gettext("Tastenkürzel"), "app.shortcuts"),
                     (&gettext("Beenden"), "app.quit"),

@@ -3,15 +3,12 @@
 
 //! Datenmodell: das Block-Modell des Normtexts (serialisierbar, ohne GTK)
 //! sowie GObject-Subklassen für Listen und Bäume in der Oberfläche.
-// Wird ab den folgenden Stufen von der Oberfläche genutzt.
 
-pub mod objects;
+mod objects;
 pub mod text;
 
-#[allow(unused_imports)]
-pub use objects::{AnnotationObject, OutlineItem, SearchResultObject};
-#[allow(unused_imports)]
-pub use text::{Block, Cell, Flattened, Footnote, ListItem, Seg, SegTag, Span, Style, TableData};
+pub use objects::OutlineItem;
+use text::{Block, Footnote};
 
 /// Metadaten eines Gesetzes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

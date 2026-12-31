@@ -1,0 +1,231 @@
+using Gtk 4.0;
+using Adw 1;
+
+// Änderungen-Modus: links der Graph der eingespielten Fassungen (je Gesetz
+// ein Zweig), rechts der Vergleich der gewählten Fassung mit der vorherigen
+// oder aller Änderungen des Gesetzes im aufbewahrten Zeitraum.
+template $LexChanges : Adw.Bin {
+  child: Adw.BreakpointBin {
+    width-request: 300;
+    height-request: 200;
+
+    Adw.Breakpoint {
+      condition ("max-width: 720sp")
+
+      setters {
+        split.collapsed: true;
+      }
+    }
+
+    child: Stack stack {
+      transition-type: crossfade;
+
+      StackPage {
+        name: "empty";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            title-widget: Adw.WindowTitle {
+              title: _("Änderungen");
+            };
+
+            [end]
+            MenuButton {
+              icon-name: "open-menu-symbolic";
+              tooltip-text: _("Hauptmenü");
+              menu-model: changes_menu;
+            }
+          }
+
+          content: Adw.StatusPage empty_page {
+            icon-name: "commit-graph-symbolic";
+            title: _("Noch keine Änderungen");
+
+            child: Button {
+              label: _("Nach neuen Fassungen suchen");
+              halign: center;
+              action-name: "win.check-updates";
+
+              styles [
+                "pill",
+                "suggested-action",
+              ]
+            };
+          };
+        };
+      }
+
+      StackPage {
+        name: "main";
+
+        child: Adw.NavigationSplitView split {
+          min-sidebar-width: 280;
+          max-sidebar-width: 400;
+          sidebar-width-fraction: 0.34;
+
+          sidebar: Adw.NavigationPage {
+            title: _("Änderungen");
+            tag: "graph";
+
+            child: Adw.ToolbarView {
+              [top]
+              Adw.HeaderBar {
+                [start]
+                Button {
+                  icon-name: "view-refresh-symbolic";
+                  tooltip-text: _("Nach neuen Fassungen suchen");
+                  action-name: "win.check-updates";
+                }
+
+                [end]
+                MenuButton {
+                  icon-name: "open-menu-symbolic";
+                  tooltip-text: _("Hauptmenü");
+                  menu-model: changes_menu;
+                }
+              }
+
+              content: ScrolledWindow {
+                hscrollbar-policy: never;
+
+                child: ListBox graph_list {
+                  selection-mode: single;
+
+                  accessibility {
+                    label: _("Fassungen");
+                  }
+
+                  styles [
+                    "navigation-sidebar",
+                    "commit-list",
+                  ]
+                };
+              };
+
+              [bottom]
+              Label footer_label {
+                wrap: true;
+                xalign: 0;
+
+                styles [
+                  "caption",
+                  "dim-label",
+                  "changes-footer",
+                ]
+              }
+            };
+          };
+
+          content: Adw.NavigationPage {
+            title: _("Vergleich");
+            tag: "diff";
+
+            child: Adw.ToolbarView {
+              [top]
+              Adw.HeaderBar {
+                title-widget: Adw.WindowTitle diff_title {};
+
+                [end]
+                Box {
+                  styles [
+                    "linked",
+                  ]
+
+                  Button prev_button {
+                    icon-name: "go-up-symbolic";
+                    tooltip-text: _("Vorherige geänderte Norm (K)");
+                    action-name: "changes.prev";
+                  }
+
+                  Button next_button {
+                    icon-name: "go-down-symbolic";
+                    tooltip-text: _("Nächste geänderte Norm (J)");
+                    action-name: "changes.next";
+                  }
+                }
+              }
+
+              // Umfang des Vergleichs. Eigene Leiste statt Kopfleiste, damit
+              // auch bei Schmalbreite beide Beschriftungen lesbar bleiben.
+              [top]
+              Adw.ToggleGroup scope_group {
+                halign: center;
+                homogeneous: true;
+                margin-top: 2;
+                margin-bottom: 8;
+                margin-start: 12;
+                margin-end: 12;
+                tooltip-text: _("Nur die gewählte Fassung oder alle Änderungen des Gesetzes im aufbewahrten Zeitraum");
+
+                Adw.Toggle {
+                  name: "version";
+                  label: _("Diese Fassung");
+                }
+
+                Adw.Toggle {
+                  name: "range";
+                  label: _("Gesamter Zeitraum");
+                }
+              }
+
+              content: ScrolledWindow diff_scroll {
+                hscrollbar-policy: never;
+
+                child: Adw.Clamp diff_clamp {
+                  maximum-size: 920;
+                  tightening-threshold: 720;
+
+                  child: Box diff_box {
+                    orientation: vertical;
+                    spacing: 18;
+                    margin-top: 18;
+                    margin-bottom: 48;
+                    margin-start: 18;
+                    margin-end: 18;
+                  };
+                };
+              };
+            };
+          };
+        };
+      }
+    };
+  };
+}
+
+menu changes_menu {
+  section {
+    item {
+      label: _("Auf _Aktualisierung prüfen");
+      action: "win.check-updates";
+    }
+
+    item {
+      label: _("Gesetze _herunterladen …");
+      action: "win.download-center";
+    }
+  }
+
+  section {
+    item {
+      label: _("_Einstellungen");
+      action: "app.preferences";
+    }
+
+    item {
+      label: _("_Tastenkürzel");
+      action: "app.shortcuts";
+    }
+
+    item {
+      label: _("_Info zu Gesetze");
+      action: "app.about";
+    }
+
+    item {
+      label: _("_Beenden");
+      action: "app.quit";
+    }
+  }
+}

@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Gnome Lex
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+// Release-Builds für Windows öffnen kein Konsolenfenster. Standardein- und
+// -ausgabe bleiben für `gesetze mcp` nutzbar, wenn der Aufrufer sie umleitet.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![doc = include_str!("../README.md")]
 
 mod application;
@@ -9,13 +12,18 @@ mod config;
 mod db;
 mod hints;
 mod importer;
+mod mcp;
 mod model;
 mod platform;
 mod refs;
+mod remote;
 mod settings;
 mod startup_test;
+mod versions;
 mod widgets;
 mod window;
+#[cfg(windows)]
+mod windows;
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, LocaleCategory};
 use gtk::prelude::*;
@@ -28,13 +36,23 @@ fn main() -> glib::ExitCode {
     platform::init();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
+    // „gesetze mcp“: Werkzeugserver für Agenten über stdin/stdout, ohne GTK.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "mcp") {
+        return mcp::run();
+    }
+
     // Gewählte Oberflächensprache (Einstellung „language“) vor der
     // Locale-Initialisierung über LANGUAGE setzen; gettext wertet die
     // Variable mit Vorrang vor LC_MESSAGES aus – außer in der Locale „C“.
     // SAFETY: wird vor dem Start weiterer Threads einmalig aufgerufen.
     unsafe {
+        #[cfg(windows)]
+        windows::prepare_environment();
         let preferred = settings::preferred_language();
         if let Some(lang) = &preferred {
+            #[cfg(windows)]
+            windows::set_env("LANGUAGE", lang);
+            #[cfg(not(windows))]
             std::env::set_var("LANGUAGE", lang);
         }
         setlocale(LocaleCategory::LcAll, "");

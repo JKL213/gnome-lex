@@ -157,7 +157,7 @@ def main():
         contents = app / "Contents"
         dest = contents / "Resources"
         dest.mkdir(parents=True)
-        version = json.loads(output("cargo", "metadata", "--no-deps", "--format-version", "1"))["packages"][0]["version"]
+        version = json.loads(output("cargo", "metadata", "--no-deps", "--format-version", "1"))["packages"][0]["version"].removesuffix("-dev")
         info = dict(CFBundleName="Gesetze", CFBundleExecutable="gesetze",
                     CFBundleIdentifier="org.gnomelex.Gesetze.Devel",
                     CFBundlePackageType="APPL", CFBundleIconFile="Gesetze.icns",

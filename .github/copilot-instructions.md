@@ -1,6 +1,7 @@
 # Copilot-Anweisungen für dieses Repository
 
-Lies zuerst `AGENTS.md`; dort stehen die verbindlichen Regeln. Kurzfassung:
+Lies zuerst `AGENTS.md`; dort stehen die verbindlichen Regeln.
+- Für alle Projektversionen und Tags gilt `vX.XX.XXXX-dev` gemäß `AGENTS.md`.
 
 - Sprache: Rust stable, GTK 4 (`gtk4` 0.11), libadwaita (`libadwaita` 0.9,
   Feature `v1_9`), glib/gio 0.22. UI nur als Blueprint (`data/ui/*.blp`).

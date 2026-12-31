@@ -2,6 +2,7 @@
 
 Diese Datei fasst den Stand und alle Vereinbarungen aus der bisherigen
 Sitzung zusammen. Lies zusätzlich `AGENTS.md` (verbindliche Regeln).
+Für alle Projektversionen und Tags gilt `vX.XX.XXXX-dev` gemäß `AGENTS.md`.
 Die Zielplattform bleibt **GNOME (GTK 4 + libadwaita)**, auch wenn die
 Entwicklung unter Fedora KDE weitergeht. Keine Qt/KDE-Abhängigkeiten.
 Einrichtung der Entwicklungsumgebung unter KDE: `docs/SETUP-FEDORA-KDE.md`.
@@ -87,7 +88,7 @@ Unit-Tests für Importer und Verweisparser sind Pflicht.
 
 ---
 
-## 3. Stand: Leseansicht mit Tabs, Annotationen im Kern, Übersetzungen, Karteikarten-Modus (siehe unten)
+## 3. Stand: Leseansicht mit Tabs, Annotationen im Kern, Übersetzungen, Karteikarten-Modus, Änderungen-Modus (siehe unten)
 
 Alles Folgende ist gebaut und geprüft (cargo build/test/clippy/fmt grün,
 Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
@@ -874,6 +875,144 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     Ergebnis in `UpdateBatch`, am Ende ein Sammel-Toast statt eines je Import.
   - Unter Broadway erscheinen `Adw.Dialog`s nur mit dauerhaft verbundenem
     Browser (`chromium-browser --headless --remote-debugging-port=… &`).
+- **MCP-Server (21.12.2026, Auftrag):** fmt, clippy `-D warnings` (`--tests`),
+  140 Tests grün; mit echter App auf eigenem Bus geprüft (Kaltstart, Tabs,
+  Teilung, Live-Notizen, `update_law` BGB/AnfG, Lernansicht, Beenden).
+  Anleitung und Werkzeugliste: `docs/MCP.md`.
+  - `gesetze mcp` (`main.rs`, vor jeder GTK-/Locale-Initialisierung) →
+    `src/mcp/`: JSON-RPC ohne zusätzliche Abhängigkeit, `citation.rs` löst
+    Zitate streng auf (nie ähnliche Treffer), `tools.rs` enthält Schema und
+    Ausführung; neue Werkzeuge in `definitions()` **und** `Tools::call`
+    eintragen (Test `definitions_match_dispatch`). stdout gehört dem
+    Protokoll. Texte des Servers sind bewusst nicht übersetzt.
+  - Der Server schreibt selbst in die Datenbank und meldet Änderungen über
+    `src/remote.rs` (D-Bus `org.gnomelex.Gesetze.Agent1`, Methode `Call` mit
+    JSON-`Request`) an `LexWindow::handle_remote`; nur Öffnen und Lernen
+    starten die App (D-Bus-Aktivierung, sonst Kindprozess).
+  - `Database::search` (FTS5 mit Ausschnitt) ist damit wieder da und für
+    Stufe 5 nutzbar. `add_cards`/`update_card`/`delete_card`: eigene Karten
+    haben `anki_id = 0` und überstehen den erneuten Paketimport.
+  - Behoben: Nach dem Schließen des letzten Tabs blieb ein leerer Tab, weil
+    `reader()` ihn schon beim Auswahlwechsel anlegt.
+  - Testtipp: Broadway friert oft ein. Zuverlässiger: `kwin_wayland --virtual
+    --socket x` in `dbus-run-session`, darin `Xwayland :19`, App mit
+    `GDK_BACKEND=x11`, Fotos mit `import -display :19 -window root`.
+  - Nach einem ausgiebigen Praxistest behoben (22.12.2026, 145 Tests grün):
+    Gesetze, die ihre Paragraphen je Artikel neu zählen (EGBGB), bekommen
+    Bezeichnungen wie „Art 229 § 6“ (`qualify_sections` in `db/mod.rs`, bei
+    jedem Import und per Schema 3 für vorhandene Datenbanken; Notizen ziehen
+    über den Wortlaut mit um). Nennt die Quelle ein unübliches Kürzel
+    („BGBEG“), gilt das aus `SOURCES` (`apply_common_abbrev`). Zitate prüfen
+    Absatz, Satz und Nummer (`check_position`); `list_flashcards` liefert
+    Umbrüche und `**fett**` (`html::plain_text`).
+  - Offen: Grafiken im Gesetzestext (Ziffern in Anlage 1 EGBGB) und Umbrüche in
+    Tabellenzellen (Anlage 2 EGBGB) gehen beim Import verloren; Verweise in
+    Aufzählungen verlieren teils ihr Gesetz („§ 492 Abs. 5“ ohne BGB); die
+    Gliederung des EGBGB zeigt „Art 229“ je Paragraph einmal.
+- **Windows-Paket (22.12.2026, Auftrag; Stufe 8):** fmt, clippy `-D warnings`
+  (Linux und Ziel `x86_64-pc-windows-gnullvm`), 145 Tests grün; Paket per
+  Cross-Build gebaut und unter Wine (Xvnc `:19`, Klicks per RFB) geprüft:
+  Start, BGB-Download über HTTPS, Normansicht, Download-Center, Sprachwahl
+  (ru), `gesetze.exe mcp`. Auf echtem Windows und im CI-Job noch nicht
+  gelaufen. **Seit 22.12.2026 (Auftrag): Windows-Builds und -Tests nur noch
+  auf GitHub** (Job `windows`, auch per „Run workflow“ für Branches); der
+  Cross-Build (`cross-build.sh`, `msys2-fetch.py`) und alle lokalen
+  Cross-Build-Dateien sind gelöscht, keine lokalen Windows-Builds mehr. Doku: `docs/WINDOWS.md`, README-Abschnitt „Windows“ (auf
+  ausdrücklichen Wunsch des Auftraggebers bearbeitet).
+  - `build-aux/windows/build.sh` (MSYS2 UCRT64, nach `install-deps.sh`) →
+    `bundle.sh` →
+    `_build/windows/Gesetze/` (bin\gesetze.exe + 78 DLLs, ~95 MB) und ZIP.
+    DLLs rekursiv über `objdump -p`; Schriften (Adwaita Sans/Mono 51.0,
+    Source Serif 4.005) mit festen SHA-256 aus dem Netz.
+  - `src/windows.rs`: Paket erkannt an `share/gesetze/` neben `bin/`;
+    `PANGOCAIRO_BACKEND=fc` + `FONTCONFIG_FILE` (sonst DirectWrite: unter
+    Wine verstümmelte Glyphen, anderes Schriftbild), GTK `Adwaita Sans 11`
+    und Fensterknöpfe `appmenu:minimize,maximize,close`. **Umgebungsvariablen für C-Bibliotheken unter
+    Windows über `windows::set_env` (`_wputenv_s`) setzen** –
+    `std::env::set_var` sehen `getenv`-Leser (Pango, Fontconfig, libintl)
+    nicht; betraf auch `LANGUAGE` der Sprachwahl. Übersetzungen kommen im
+    Paket aus `<prefix>/share/locale`.
+  - Release-EXE mit `windows_subsystem = "windows"`; Symbol und
+    VERSIONINFO über `data/windows/gesetze.rc.in` (build.rs ersetzt
+    Platzhalter, `embed-resource`), `gesetze.ico` aus dem App-SVG.
+  - CI: Job `windows` in `.github/workflows/flatpak.yml` (Workflow heißt
+    jetzt „Pakete“), `cargo test --release` unter Windows (dort noch nie
+    gelaufen), Rauchtest `gesetze.exe mcp` außerhalb von MSYS2, ZIP
+    im Release. `.gitattributes` erzwingt LF (Shell-Skripte unter Windows).
+  - Unter Wine: GSettings liegen in der Registry; Strings dort ohne
+    GVariant-Anführungszeichen (`language` = `ru`, nicht `'ru'`).
+- **Änderungen-Modus: Fassungsvergleich nach Art von Git (31.12.2026,
+  Auftrag):** fmt, clippy `-D warnings` (`--tests`), 183 Tests grün,
+  Meson-Build in der SDK-Sandbox; Sichtprüfung mit echten Daten (BGB Stand
+  23.7.2026 → Art. 1 G v. 21.12.2026 I Nr. 410: 39 Normen; ZPO: nur die
+  Fußnote zu § 115) hell, dunkel, 380 px, Deutsch, Englisch und Russisch.
+  Zusätzlich geprüft: Migration von Schema 1 und 3 auf Kopien alter
+  Datenbanken, „Alle aktualisieren“, `update_law` des MCP-Servers bei
+  laufendem Fenster, künstliche Großnovelle (333 Normen, Import samt
+  Vergleich ca. 3 s im Debug-Build), Aufbewahrungsfrist. Bildschirmfotos
+  unter `~/.cache/gnome-lex/salmon-qa/shots/`. Version `v0.03.0000-dev`.
+  - **Prinzip:** Jeder Import ist ein Commit. `replace_law` liest vor dem
+    Löschen den alten Wortlaut (`versions::law_state`) und hält danach die
+    Fassung fest (`versions::record_version`): Tabelle `law_versions`
+    (Slug, Kürzel, Stand, vorheriger Stand, Zeitpunkt in UTC, Kurzkennung,
+    Zählwerte) und `norm_changes` (nur geänderte Normen, alter und neuer
+    Wortlaut samt Fußnoten als JSON `NormText`, dazu `anchor` für
+    entfallene Normen). Der Erstimport ist die Ausgangsfassung; ein
+    Neuaufbau der Quelle ohne Text- und Standänderung ergibt keine Fassung,
+    ebenso wenig der erneute Import derselben Quelldatei (gleicher Stand,
+    gleiches Build-Datum, gleiche Prüfsumme: `LawState::same_source`) –
+    sonst erschiene eine Korrektur am Importer als Gesetzesänderung.
+    `replace_law` nimmt die Schreibsperre sofort (`Immediate`), weil der
+    Vergleich zwischen erstem Lesen und erstem Schreiben liegt. Schema 4 trägt für vorhandene Gesetze die Ausgangsfassung nach.
+    **Frühere Fassungen kommen nur aus eigenen Importen** – die Quelle
+    liefert stets nur den aktuellen Stand; die Geschichte beginnt mit der
+    ersten Aktualisierung nach diesem Stand.
+  - **Kern `src/versions/`** (ohne GTK, getestet): `mod.rs` (`NormSnapshot`,
+    `NormChange`, `compare`, `compose` für „Anfang gegen Ende“ über mehrere
+    Fassungen, `reorder` bringt das Ergebnis in die Reihenfolge des heute
+    installierten Gesetzes (gespeicherte Positionen verschiedener Fassungen
+    sind nicht vergleichbar), `norm_lines`: je Absatz, Listeneintrag und
+    Tabellenzeile eine Zeile, auch verschachtelt, `note_lines` für
+    Fußnoten, `Stat::boxes`, `act_key` aus dem Stand-Vermerk, `with_history`),
+    `diff.rs` (längste gemeinsame Teilfolge, `word_diff`, `hunks` mit
+    Paarung ähnlicher Zeilen und Kopfzeile „@@ −a,b +c,d @@“), `graph.rs`
+    (Spuren je Gesetz wie Zweige, Bogen zwischen Fassungen desselben
+    Rechtsakts in benachbarten Zeilen). Datenbank: `src/db/versions.rs`
+    (`versions`, `version_changes`, `law_changes`, `prune_versions`).
+  - **Aufbewahrung:** GSettings `changes-retention-days` (Standard 365,
+    0 = unbegrenzt; Einstellungen → Aktualisierung → „Änderungen
+    aufbewahren“). `LexChanges::refresh` entfernt Älteres bei jedem
+    Einlesen; die neueste Fassung jedes Gesetzes bleibt immer.
+  - **Oberfläche:** dritter Modus `changes` (Modusleiste, Alt+3,
+    `commit-graph-symbolic`). `LexChanges` (`src/widgets/changes.rs`,
+    `changes.blp`): `Adw.BreakpointBin` mit `NavigationSplitView`; links die
+    Liste der Fassungen mit `LexCommitGraph` (`commit_graph.rs`, Zelle füllt
+    die Zeilenhöhe, deshalb `.commit-list > row` ohne Außenabstand), rechts
+    Kopf wie `git show`, Übersicht der betroffenen Normen und je Norm eine
+    Karte: rote „−“- und grüne „+“-Zeilen, geänderte Wörter hinterlegt
+    (Pango `bgcolor`/`bgalpha`), Kästchenleiste wie die Git-Statistik.
+    `Adw.ToggleGroup`: „Diese Fassung“ oder „Gesamter Zeitraum“. J/N und K/P
+    blättern; das §-Symbol öffnet die Norm in der Leseansicht. Karten werden
+    in Portionen gebaut (`CARD_CHUNK`); ein Sprung wartet per
+    Tick-Callback, bis die Zielkarte ihre Lage hat. Während ein Vergleich
+    lädt, ist der alte abgeblendet (`.loading`). **Umbrechende Labels brauchen
+    `WrapMode::WordChar`**, sonst erzwingen lange Komposita eine
+    Mindestbreite jenseits der Schmalbreite. Farben der Spuren stehen
+    doppelt: `LANE_COLORS` und `.lane-0` … `.lane-7` in `style.css`.
+  - **Test-Hooks:** `window-action "mode changes"`, `"changes-test import
+    <Slug> <Datei>"` (lokale XML- oder Zip-Datei als neue Fassung, ohne
+    Netz), `select <Zeile>`, `scope version|range`, `next`, `prev`,
+    `file <Nr>`, `show`, `list`.
+  - **Testumgebung:** `flatpak run --socket=x11` reicht das Display des
+    Aufrufers durch, nicht `--env=DISPLAY`. Ohne `env DISPLAY=:NN flatpak
+    run …` öffnet sich die Testinstanz auf dem echten Bildschirm. Klicks und
+    Tasten ohne `xdotool`: `python3-xlib` mit XTEST (`salmon-qa/x.py`),
+    Fenstergröße über `configure` (`resize.py`).
+  - Offen: Hinweis in der Leseansicht, dass eine Norm kürzlich geändert
+    wurde; Vergleich zweier frei gewählter Fassungen; Umbenennungen
+    (Paragraph zieht um) erscheinen als „entfallen“ plus „neu“; kein
+    MCP-Werkzeug für Änderungen. Ändert sich der Importer und zugleich die
+    Quelle, mischt sich die geänderte Aufbereitung in den Vergleich.
 - **Tooling:** `.vscode/` (settings, tasks, launch, extensions; Tasks
   `sdk: cargo build|run|qualität` für die SDK-Sandbox),
   `build-aux/sdk-cargo.sh` (führt Cargo in `org.gnome.Sdk//51` mit

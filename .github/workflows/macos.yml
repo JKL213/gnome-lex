@@ -3,11 +3,11 @@ name: macOS
 on:
   push:
     branches: [main, JKL213/mac-builds]
-    tags: ["v*"]
     paths-ignore: ["website/**"]
   pull_request:
     branches: [main]
     paths-ignore: ["website/**"]
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "17 5 * * 1"
@@ -46,8 +46,8 @@ jobs:
         run: |
           set -eo pipefail
           target/release/gesetze | tee "$RUNNER_TEMP/startup.log"
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          grep -Fx "GESETZE_READY org.gnomelex.Gesetze.Devel $version-dev+${GITHUB_SHA:0:7}" "$RUNNER_TEMP/startup.log"
+          version=$(cat VERSION)
+          grep -Fx "GESETZE_READY org.gnomelex.Gesetze.Devel $version" "$RUNNER_TEMP/startup.log"
       - name: App bündeln und ad hoc signieren
         run: |
           python3 build-aux/macos/bundle.py
