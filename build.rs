@@ -125,7 +125,7 @@ fn compile_blueprints(ui_dir: &Path, out_ui_dir: &Path) {
 /// Aufruf des Blueprint-Compilers. Unter Windows (MSYS2) ist er ein
 /// Python-Skript ohne `.exe`, das der Prozessstart von Windows nicht
 /// ausführen kann; dort wird das Skript im Suchpfad gesucht und an
-/// `python3` übergeben.
+/// `python3` (im UTF-8-Modus) übergeben.
 fn blueprint_command(compiler: &str) -> Command {
     if cfg!(windows) {
         let script = env::var_os("PATH").and_then(|path| {
@@ -135,7 +135,9 @@ fn blueprint_command(compiler: &str) -> Command {
         });
         if let Some(script) = script {
             let mut command = Command::new("python3");
-            command.arg(script);
+            // Sonst liest Python die Blueprint-Dateien in der ANSI-Codepage
+            // statt als UTF-8 und scheitert an Umlauten.
+            command.env("PYTHONUTF8", "1").arg(script);
             return command;
         }
     }
