@@ -17,6 +17,7 @@ mod model;
 mod refs;
 mod remote;
 mod settings;
+mod versions;
 mod widgets;
 mod window;
 #[cfg(windows)]

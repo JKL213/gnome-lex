@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! SQLite-Datenhaltung: Gesetze, Gliederung, Normen, Absätze, Volltextindex
-//! (FTS5), Annotationen und Karteikarten (Untermodul `cards`).
+//! (FTS5), Annotationen, Karteikarten (Untermodul `cards`) und die Fassungen
+//! der Gesetze für den Vergleich (Untermodul `versions`).
 // Wird ab den folgenden Stufen von der Oberfläche genutzt.
 
 mod cards;
+mod versions;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +20,7 @@ use crate::model::{Annotation, AnnotationKind, LawInfo, LinkTarget, Norm, NormIn
 
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS laws (
@@ -170,6 +172,7 @@ impl Database {
         let tx = conn.transaction()?;
         tx.execute_batch(SCHEMA)?;
         tx.execute_batch(cards::SCHEMA)?;
+        tx.execute_batch(versions::SCHEMA)?;
         let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version < 2 {
             tx.execute_batch(
@@ -180,6 +183,9 @@ impl Database {
         }
         if version < 3 {
             migrate_section_names(&tx)?;
+        }
+        if version < 4 {
+            versions::record_existing_laws(&tx)?;
         }
         if version < SCHEMA_VERSION {
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -245,7 +251,16 @@ impl Database {
     /// Gesetz, Volltextindex und Anker bilden gemeinsam eine Fassung.
     pub fn replace_law(&mut self, slug: &str, parsed: &ParsedLaw) -> Result<(i64, ReanchorReport)> {
         // Die Lese- und Schreibmethoden zur Neuverankerung nutzen dieselbe Verbindung.
-        let tx = self.conn.unchecked_transaction()?;
+        // Sofort die Schreibsperre nehmen: Zwischen dem ersten Lesen und dem
+        // ersten Schreiben liegt der Fassungsvergleich. Schriebe in dieser
+        // Zeit jemand anderes, scheiterte der spätere Wechsel zur
+        // Schreibsperre ohne Wartezeit.
+        let tx = rusqlite::Transaction::new_unchecked(
+            &self.conn,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        // Wortlaut vor dem Import, für den Fassungsvergleich.
+        let before = versions::law_state(&tx, slug)?;
         let old_texts = {
             let mut stmt = tx.prepare(
                 "SELECT a.id, p.text FROM annotations a
@@ -355,6 +370,7 @@ impl Database {
             }
         }
         qualify_sections(&tx, law_id)?;
+        versions::record_version(&tx, slug, before)?;
         let report = self.reanchor_law(slug, &old_texts)?;
         tx.commit()?;
         Ok((law_id, report))
@@ -1323,7 +1339,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    fn sample_law(text_433: &str) -> ParsedLaw {
+    pub(super) fn sample_law(text_433: &str) -> ParsedLaw {
         ParsedLaw {
             meta: ParsedLawMeta {
                 doknr: "BJNR001950896".into(),
@@ -1380,7 +1396,7 @@ mod tests {
     }
 
     /// Zweites Gesetz für Tests mit mehreren Gesetzen.
-    fn second_law() -> ParsedLaw {
+    pub(super) fn second_law() -> ParsedLaw {
         let mut law = sample_law("(2) Egal.");
         law.meta.jurabk = "ZPO".into();
         law.meta.amtabk = Some("ZPO".into());

@@ -9,6 +9,7 @@ use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib, pango, CompositeTemplate};
 
+use super::changes::{retention_label, RETENTION_CHOICES};
 use crate::settings;
 
 /// Schriftfamilien, die der Reihe nach versucht werden, wenn keine
@@ -39,6 +40,8 @@ mod imp {
         pub font_reset_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub check_updates_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub retention_row: TemplateChild<adw::ComboRow>,
     }
 
     #[glib::object_subclass]
@@ -94,6 +97,40 @@ impl LexPreferences {
         settings
             .bind("check-updates", &*imp.check_updates_row, "active")
             .build();
+        // Aufbewahrungsdauer der Änderungen zwischen den Fassungen.
+        let labels: Vec<String> = RETENTION_CHOICES
+            .iter()
+            .map(|days| retention_label(*days))
+            .collect();
+        let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        imp.retention_row
+            .set_model(Some(&gtk::StringList::new(&label_refs)));
+        let days = settings.int("changes-retention-days").max(0) as u32;
+        let index = RETENTION_CHOICES
+            .iter()
+            .position(|d| *d == days)
+            .or_else(|| {
+                RETENTION_CHOICES
+                    .iter()
+                    .position(|d| *d == crate::versions::DEFAULT_RETENTION_DAYS)
+            })
+            .unwrap_or(0);
+        imp.retention_row.set_selected(index as u32);
+        imp.retention_row.connect_selected_notify(glib::clone!(
+            #[strong]
+            settings,
+            move |row| {
+                let Some(days) = RETENTION_CHOICES.get(row.selected() as usize) else {
+                    return;
+                };
+                if settings.int("changes-retention-days") == *days as i32 {
+                    return;
+                }
+                if let Err(err) = settings.set_int("changes-retention-days", *days as i32) {
+                    log::warn!("changes-retention-days konnte nicht gespeichert werden: {err}");
+                }
+            }
+        ));
         // Schriftfamilie: Schaltfläche zeigt die Einstellung, Änderung speichert.
         let family = settings.string("reading-font");
         if !family.is_empty() {
@@ -188,7 +225,7 @@ pub fn apply_reading_font(settings: &gio::Settings) {
             format!("\"{}\", {DEFAULT_READING_FONTS}", family.replace('"', ""))
         };
         provider.load_from_string(&format!(
-            ".norm-text, .norm-text label, .card-text {{ font-family: {stack}; }}"
+            ".norm-text, .norm-text label, .card-text, .diff-text {{ font-family: {stack}; }}"
         ));
     };
     apply(settings);

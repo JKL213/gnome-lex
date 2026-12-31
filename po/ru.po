@@ -15,8 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
-"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: data/org.gnomelex.Gesetze.desktop.in:2
 msgid "Gesetze"
@@ -39,8 +38,8 @@ msgid ""
 msgstr ""
 "Gesetze показывает текст Bürgerliches Gesetzbuch (BGB) из официального "
 "источника gesetze-im-internet.de с оглавлением, полнотекстовым поиском и "
-"кликабельными ссылками. Фрагменты текста можно выделять, снабжать заметками "
-"и добавлять в закладки."
+"кликабельными ссылками. Фрагменты текста можно выделять, снабжать заметками и"
+" добавлять в закладки."
 
 #: data/org.gnomelex.Gesetze.metainfo.xml.in:15
 msgid ""
@@ -52,11 +51,32 @@ msgstr ""
 "принципу картотеки с ячейками. Ссылки на нормы на карточках ведут прямо к "
 "тексту закона."
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:25
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:20
+msgid ""
+"Der Änderungen-Modus vergleicht die Fassungen eines Gesetzes wie eine "
+"Versionsverwaltung: Ein Graph zeigt die eingespielten Fassungen, der "
+"Vergleich Norm für Norm, welche Wörter entfallen und welche neu sind."
+msgstr ""
+"Режим «Изменения» сравнивает редакции закона подобно системе управления "
+"версиями: граф показывает загруженные редакции, а сравнение — норму за "
+"нормой, какие слова исключены и какие добавлены."
+
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:30
 msgid "Gnome Lex"
 msgstr "Gnome Lex"
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:43
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:48
+msgid ""
+"Neuer Änderungen-Modus: Die Fassungen eines Gesetzes lassen sich wie in einer"
+" Versionsverwaltung vergleichen, mit einem Graphen der eingespielten "
+"Fassungen und einem Vergleich Norm für Norm. Die Änderungen werden ein Jahr "
+"aufbewahrt; die Dauer ist einstellbar."
+msgstr ""
+"Новый режим «Изменения»: редакции закона можно сравнивать как в системе "
+"управления версиями — с графом загруженных редакций и сравнением норма за "
+"нормой. Изменения хранятся один год; срок можно настроить."
+
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:53
 msgid ""
 "KI-Agenten können Gesetze öffnen, lesen und durchsuchen sowie Notizen und "
 "Karteikarten anlegen (MCP-Server). Paragraphen des EGBGB sind jetzt über "
@@ -66,9 +86,81 @@ msgstr ""
 "и карточки (сервер MCP). Параграфы EGBGB теперь однозначно обозначены по "
 "статье."
 
-#: data/org.gnomelex.Gesetze.metainfo.xml.in:48
+#: data/org.gnomelex.Gesetze.metainfo.xml.in:58
 msgid "Erste Version: BGB lesen, suchen, verweisen, annotieren."
 msgstr "Первая версия: чтение, поиск, ссылки и аннотации для BGB."
+
+#: data/ui/changes.blp:30 data/ui/changes.blp:68
+msgid "Änderungen"
+msgstr "Изменения"
+
+#: data/ui/changes.blp:36 data/ui/changes.blp:84 data/ui/flashcards.blp:25
+#: data/ui/window.blp:185 data/ui/window.blp:215 data/ui/window.blp:250
+#: data/ui/window.blp:383
+msgid "Hauptmenü"
+msgstr "Главное меню"
+
+#: data/ui/changes.blp:43
+msgid "Noch keine Änderungen"
+msgstr "Изменений пока нет"
+
+#: data/ui/changes.blp:46 data/ui/changes.blp:77
+msgid "Nach neuen Fassungen suchen"
+msgstr "Проверить новые редакции"
+
+#: data/ui/changes.blp:96
+msgid "Fassungen"
+msgstr "Редакции"
+
+#: data/ui/changes.blp:121
+msgid "Vergleich"
+msgstr "Сравнение"
+
+#: data/ui/changes.blp:137
+msgid "Vorherige geänderte Norm (K)"
+msgstr "Предыдущая изменённая норма (K)"
+
+#: data/ui/changes.blp:143
+msgid "Nächste geänderte Norm (J)"
+msgstr "Следующая изменённая норма (J)"
+
+#: data/ui/changes.blp:159
+msgid ""
+"Nur die gewählte Fassung oder alle Änderungen des Gesetzes im aufbewahrten "
+"Zeitraum"
+msgstr "Только выбранная редакция или все изменения закона за период хранения"
+
+#: data/ui/changes.blp:163
+msgid "Diese Fassung"
+msgstr "Эта редакция"
+
+#: data/ui/changes.blp:168
+msgid "Gesamter Zeitraum"
+msgstr "Весь период"
+
+#: data/ui/changes.blp:200 data/ui/window.blp:495
+msgid "Auf _Aktualisierung prüfen"
+msgstr "Проверить _обновления"
+
+#: data/ui/changes.blp:205 data/ui/window.blp:499
+msgid "Gesetze _herunterladen …"
+msgstr "За_грузить законы …"
+
+#: data/ui/changes.blp:212 data/ui/flashcards.blp:323 data/ui/window.blp:505
+msgid "_Einstellungen"
+msgstr "_Параметры"
+
+#: data/ui/changes.blp:217 data/ui/flashcards.blp:328 data/ui/window.blp:509
+msgid "_Tastenkürzel"
+msgstr "_Комбинации клавиш"
+
+#: data/ui/changes.blp:222 data/ui/flashcards.blp:333 data/ui/window.blp:513
+msgid "_Info zu Gesetze"
+msgstr "_О приложении Gesetze"
+
+#: data/ui/changes.blp:227 data/ui/flashcards.blp:338 data/ui/window.blp:517
+msgid "_Beenden"
+msgstr "В_ыйти"
 
 #: data/ui/download_center.blp:7
 msgid "Gesetze herunterladen"
@@ -126,18 +218,13 @@ msgstr "Северный Рейн — Вестфалия"
 msgid "Sachsen"
 msgstr "Саксония"
 
-#: data/ui/flashcards.blp:9 data/ui/window.blp:403
+#: data/ui/flashcards.blp:9 data/ui/window.blp:434
 msgid "Karteikarten"
 msgstr "Карточки"
 
 #: data/ui/flashcards.blp:18 data/ui/flashcards.blp:42
 msgid "Anki-Paket importieren …"
 msgstr "Импортировать пакет Anki…"
-
-#: data/ui/flashcards.blp:25 data/ui/window.blp:154 data/ui/window.blp:184
-#: data/ui/window.blp:219 data/ui/window.blp:352
-msgid "Hauptmenü"
-msgstr "Главное меню"
 
 #: data/ui/flashcards.blp:38
 msgid "Noch keine Karteikarten"
@@ -210,22 +297,6 @@ msgstr "Пролистать все карточки"
 #: data/ui/flashcards.blp:316
 msgid "Anki-Paket _importieren …"
 msgstr "_Импортировать пакет Anki…"
-
-#: data/ui/flashcards.blp:323 data/ui/window.blp:466
-msgid "_Einstellungen"
-msgstr "_Параметры"
-
-#: data/ui/flashcards.blp:328 data/ui/window.blp:470
-msgid "_Tastenkürzel"
-msgstr "_Комбинации клавиш"
-
-#: data/ui/flashcards.blp:333 data/ui/window.blp:474
-msgid "_Info zu Gesetze"
-msgstr "_О приложении Gesetze"
-
-#: data/ui/flashcards.blp:338 data/ui/window.blp:478
-msgid "_Beenden"
-msgstr "В_ыйти"
 
 #: data/ui/flashcards.blp:347
 msgid "Fällige Karten _lernen"
@@ -320,28 +391,45 @@ msgstr "Проверять новые редакции при запуске"
 msgid "Höchstens einmal täglich; lädt die Archive von gesetze-im-internet.de"
 msgstr "Не чаще раза в день; загружает архивы с gesetze-im-internet.de"
 
-#: data/ui/window.blp:55
+#: data/ui/preferences.blp:80
+msgid "Änderungen aufbewahren"
+msgstr "Хранить изменения"
+
+#: data/ui/preferences.blp:81
+msgid "Wie lange der Vergleich zwischen den Fassungen zurückreicht"
+msgstr "На какой срок назад доступно сравнение редакций"
+
+#: data/ui/window.blp:56
 msgid "Gesetze (Alt+1)"
 msgstr "Законы (Alt+1)"
 
-#: data/ui/window.blp:75 data/ui/window.blp:139
+#: data/ui/window.blp:76 data/ui/window.blp:170
 msgctxt "Modus"
 msgid "Gesetze"
 msgstr "Законы"
 
-#: data/ui/window.blp:85
+#: data/ui/window.blp:86
 msgid "Karteikarten (Alt+2)"
 msgstr "Карточки (Alt+2)"
 
-#: data/ui/window.blp:106
+#: data/ui/window.blp:107
 msgid "Karten"
 msgstr "Карточки"
 
-#: data/ui/window.blp:162
+#: data/ui/window.blp:131
+msgid "Änderungen (Alt+3)"
+msgstr "Изменения (Alt+3)"
+
+#: data/ui/window.blp:151 data/ui/window.blp:442
+msgctxt "Modus"
+msgid "Änderungen"
+msgstr "Изменения"
+
+#: data/ui/window.blp:193
 msgid "Kein Gesetz geladen"
 msgstr "Законы не загружены"
 
-#: data/ui/window.blp:163
+#: data/ui/window.blp:194
 msgid ""
 "Gesetze werden einmalig von gesetze-im-internet.de heruntergeladen und lokal "
 "gespeichert."
@@ -349,195 +437,199 @@ msgstr ""
 "Законы однократно загружаются с gesetze-im-internet.de и сохраняются "
 "локально."
 
-#: data/ui/window.blp:190
+#: data/ui/window.blp:221
 msgid "Lade herunter …"
 msgstr "Загрузка …"
 
-#: data/ui/window.blp:205 data/ui/window.blp:228
+#: data/ui/window.blp:236 data/ui/window.blp:259
 msgid "Gliederung"
 msgstr "Оглавление"
 
-#: data/ui/window.blp:213
+#: data/ui/window.blp:244
 msgid "Gesetz der Gliederung"
 msgstr "Закон, показанный в оглавлении"
 
-#: data/ui/window.blp:244
+#: data/ui/window.blp:275
 msgid "Favoriten"
 msgstr "Избранное"
 
-#: data/ui/window.blp:279
+#: data/ui/window.blp:310
 msgid "Norm"
 msgstr "Норма"
 
-#: data/ui/window.blp:297
+#: data/ui/window.blp:328
 msgid "Vorherige Norm (Alt+Bild↑)"
 msgstr "Предыдущая норма (Alt+PgUp)"
 
-#: data/ui/window.blp:303
+#: data/ui/window.blp:334
 msgid "Nächste Norm (Alt+Bild↓)"
 msgstr "Следующая норма (Alt+PgDn)"
 
-#: data/ui/window.blp:311
+#: data/ui/window.blp:342
 msgid "Zuletzt gelesene Normen"
 msgstr "Недавно прочитанные нормы"
 
-#: data/ui/window.blp:332
+#: data/ui/window.blp:363
 msgid "Verlauf leeren"
 msgstr "Очистить журнал"
 
-#: data/ui/window.blp:360
+#: data/ui/window.blp:391
 msgid "Favorit (Strg+D)"
 msgstr "В избранное (Ctrl+D)"
 
-#: data/ui/window.blp:367
+#: data/ui/window.blp:398
 msgid "Geteilte Ansicht (Strg+Umschalt+D)"
 msgstr "Разделённый вид (Ctrl+Shift+D)"
 
-#: data/ui/window.blp:374
+#: data/ui/window.blp:405
 msgid "Tab-Übersicht (Strg+Umschalt+O)"
 msgstr "Обзор вкладок (Ctrl+Shift+O)"
 
-#: data/ui/window.blp:381
+#: data/ui/window.blp:412
 msgid "Neuer Tab (Strg+T)"
 msgstr "Новая вкладка (Ctrl+T)"
 
-#: data/ui/window.blp:422
+#: data/ui/window.blp:461
 msgid "_Springen …"
 msgstr "_Перейти …"
 
-#: data/ui/window.blp:426
+#: data/ui/window.blp:465
 msgid "Neuer _Tab"
 msgstr "Новая _вкладка"
 
-#: data/ui/window.blp:430
+#: data/ui/window.blp:469
 msgid "_Geteilte Ansicht"
 msgstr "_Разделённый вид"
 
-#: data/ui/window.blp:434
+#: data/ui/window.blp:473
 msgid "_Favorit"
 msgstr "В _избранное"
 
-#: data/ui/window.blp:440
+#: data/ui/window.blp:479
 msgid "Schrift ver_größern"
 msgstr "У_величить шрифт"
 
-#: data/ui/window.blp:444
+#: data/ui/window.blp:483
 msgid "Schrift ver_kleinern"
 msgstr "У_меньшить шрифт"
 
-#: data/ui/window.blp:448
+#: data/ui/window.blp:487
 msgid "Schriftgröße _zurücksetzen"
 msgstr "_Сбросить размер шрифта"
 
-#: data/ui/window.blp:456
-msgid "Auf _Aktualisierung prüfen"
-msgstr "Проверить _обновления"
-
-#: data/ui/window.blp:460
-msgid "Gesetze _herunterladen …"
-msgstr "За_грузить законы …"
-
-#: src/application.rs:218
+#: src/application.rs:221
 msgid "Navigation"
 msgstr "Навигация"
 
-#: src/application.rs:221
+#: src/application.rs:224
 msgid "Springen (Sprungleiste)"
 msgstr "Перейти (строка перехода)"
 
-#: src/application.rs:224
+#: src/application.rs:227
 msgid "Vorherige Norm"
 msgstr "Предыдущая норма"
 
-#: src/application.rs:225
+#: src/application.rs:228
 msgid "Nächste Norm"
 msgstr "Следующая норма"
 
-#: src/application.rs:226
+#: src/application.rs:229
 msgid "Favorit setzen oder entfernen"
 msgstr "Добавить в избранное или удалить"
 
-#: src/application.rs:230
+#: src/application.rs:233
 msgid "Ansicht"
 msgstr "Вид"
 
-#: src/application.rs:232
+#: src/application.rs:235
 msgid "Geteilte Ansicht"
 msgstr "Разделённый вид"
 
-#: src/application.rs:233
+#: src/application.rs:236
 msgid "Zwischen den Ansichten wechseln"
 msgstr "Переключиться между панелями"
 
-#: src/application.rs:234 src/window.rs:1561 src/window.rs:1650
+#: src/application.rs:237 src/window.rs:1639 src/window.rs:1728
 msgid "Neuer Tab"
 msgstr "Новая вкладка"
 
-#: src/application.rs:235
+#: src/application.rs:238
 msgid "Tab schließen"
 msgstr "Закрыть вкладку"
 
-#: src/application.rs:237
+#: src/application.rs:240
 msgid "Nächster / vorheriger Tab"
 msgstr "Следующая / предыдущая вкладка"
 
-#: src/application.rs:240
+#: src/application.rs:243
 msgid "Tab-Übersicht"
 msgstr "Обзор вкладок"
 
-#: src/application.rs:246
+#: src/application.rs:249
 msgid "Karte umdrehen"
 msgstr "Перевернуть карточку"
 
-#: src/application.rs:247
+#: src/application.rs:250
 msgid "Gewusst (ein Fach weiter)"
 msgstr "Знаю (в следующую ячейку)"
 
-#: src/application.rs:248
+#: src/application.rs:251
 msgid "Nicht gewusst (zurück in Fach 1)"
 msgstr "Не знаю (назад в ячейку 1)"
 
-#: src/application.rs:250
+#: src/application.rs:253
 msgid "Beim Durchblättern: nächste / vorherige Karte"
 msgstr "При пролистывании: следующая / предыдущая карточка"
 
-#: src/application.rs:256
+#: src/application.rs:261
+msgid "Nächste geänderte Norm"
+msgstr "Следующая изменённая норма"
+
+#: src/application.rs:262
+msgid "Vorherige geänderte Norm"
+msgstr "Предыдущая изменённая норма"
+
+#: src/application.rs:266
 msgid "Schrift"
 msgstr "Шрифт"
 
-#: src/application.rs:258
+#: src/application.rs:268
 msgid "Vergrößern"
 msgstr "Увеличить"
 
-#: src/application.rs:259
+#: src/application.rs:269
 msgid "Verkleinern"
 msgstr "Уменьшить"
 
-#: src/application.rs:260
+#: src/application.rs:270
 msgid "Zurücksetzen"
 msgstr "Сбросить"
 
-#: src/application.rs:264
+#: src/application.rs:274
 msgid "Allgemein"
 msgstr "Общие"
 
-#: src/application.rs:266
+#: src/application.rs:276
 msgid "Modus Gesetze"
 msgstr "Режим «Законы»"
 
-#: src/application.rs:267
+#: src/application.rs:277
 msgid "Modus Karteikarten"
 msgstr "Режим «Карточки»"
 
-#: src/application.rs:269
+#: src/application.rs:278
+msgid "Modus Änderungen"
+msgstr "Режим «Изменения»"
+
+#: src/application.rs:280
 msgid "Tastenkürzel"
 msgstr "Комбинации клавиш"
 
-#: src/application.rs:270
+#: src/application.rs:281
 msgid "Beenden"
 msgstr "Выйти"
 
-#: src/application.rs:291
+#: src/application.rs:302
 msgid ""
 "Deutsche Bundesgesetze lesen und annotieren. Datenquelle: gesetze-im-"
 "internet.de"
@@ -585,12 +677,195 @@ msgstr "Розовый"
 msgid "Orange"
 msgstr "Оранжевый"
 
+#: src/widgets/changes.rs:33
+msgid "Unbegrenzt"
+msgstr "Бессрочно"
+
+#: src/widgets/changes.rs:34
+msgid "3 Monate"
+msgstr "3 месяца"
+
+#: src/widgets/changes.rs:35
+msgid "6 Monate"
+msgstr "6 месяцев"
+
+#: src/widgets/changes.rs:36
+msgid "1 Jahr"
+msgstr "1 год"
+
+#: src/widgets/changes.rs:37
+msgid "2 Jahre"
+msgstr "2 года"
+
+#: src/widgets/changes.rs:38
+msgid "{n} Tag"
+msgid_plural "{n} Tage"
+msgstr[0] "{n} день"
+msgstr[1] "{n} дня"
+msgstr[2] "{n} дней"
+
+#: src/widgets/changes.rs:332
+msgid "Änderungen werden unbegrenzt aufbewahrt."
+msgstr "Изменения хранятся бессрочно."
+
+#: src/widgets/changes.rs:334
+msgid "Änderungen werden {dauer} aufbewahrt."
+msgstr "Срок хранения изменений: {dauer}."
+
+#: src/widgets/changes.rs:338
+msgid "{n} weiteres Gesetz ist seit dem Erstimport unverändert."
+msgid_plural "{n} weitere Gesetze sind seit dem Erstimport unverändert."
+msgstr[0] "Ещё {n} закон не менялся с первой загрузки."
+msgstr[1] "Ещё {n} закона не менялись с первой загрузки."
+msgstr[2] "Ещё {n} законов не менялись с первой загрузки."
+
+#: src/widgets/changes.rs:350
+msgid ""
+"Laden Sie zuerst ein Gesetz herunter. Sobald später eine neue Fassung "
+"eingespielt wird, zeigt diese Ansicht, was sich geändert hat."
+msgstr ""
+"Сначала загрузите закон. Когда позже будет загружена новая редакция, здесь "
+"появится список изменений."
+
+#: src/widgets/changes.rs:354
+msgid ""
+"Sobald eine neue Fassung eines Gesetzes eingespielt wird, zeigt diese Ansicht"
+" Norm für Norm, was sich geändert hat."
+msgstr ""
+"Как только будет загружена новая редакция закона, здесь норма за нормой будет"
+" показано, что изменилось."
+
+#: src/widgets/changes.rs:469
+msgid ""
+"Mit dieser Fassung beginnt die Aufzeichnung. Was sich danach geändert hat, "
+"zeigen die Fassungen darüber."
+msgstr ""
+"С этой редакции начинается запись. Что изменилось позже, показывают редакции "
+"выше."
+
+#: src/widgets/changes.rs:471
+msgid ""
+"Im aufbewahrten Zeitraum hat sich der Wortlaut dieses Gesetzes nicht "
+"geändert."
+msgstr "За период хранения текст этого закона не изменился."
+
+#: src/widgets/changes.rs:473
+msgid ""
+"Der Wortlaut der Normen ist unverändert; geändert hat sich nur der Stand-"
+"Vermerk."
+msgstr "Текст норм не изменился; изменилась только отметка о состоянии."
+
+#: src/widgets/changes.rs:541
+msgid "Alle Änderungen seit dem {datum}"
+msgstr "Все изменения с {datum}"
+
+#: src/widgets/changes.rs:559
+msgid "{n} Fassung"
+msgid_plural "{n} Fassungen"
+msgstr[0] "{n} редакция"
+msgstr[1] "{n} редакции"
+msgstr[2] "{n} редакций"
+
+#: src/widgets/changes.rs:562
+msgid "Stand: {stand}"
+msgstr "Состояние: {stand}"
+
+#: src/widgets/changes.rs:566
+msgid "eingespielt am {datum}"
+msgstr "загружено {datum}"
+
+#: src/widgets/changes.rs:571
+msgid "vorher: {stand}"
+msgstr "ранее: {stand}"
+
+#: src/widgets/changes.rs:628
+msgid "{n} betroffene Norm"
+msgid_plural "{n} betroffene Normen"
+msgstr[0] "{n} затронутая норма"
+msgstr[1] "{n} затронутые нормы"
+msgstr[2] "{n} затронутых норм"
+
+#: src/widgets/changes.rs:727
+msgid "In der Leseansicht öffnen"
+msgstr "Открыть в режиме чтения"
+
+#: src/widgets/changes.rs:746
+msgid "Überschrift"
+msgstr "Заголовок"
+
+#: src/widgets/changes.rs:773
+msgid "Absatz {n}"
+msgstr "Абзац {n}"
+
+#: src/widgets/changes.rs:780 src/widgets/norm_view.rs:1395
+msgid "Fußnoten"
+msgstr "Сноски"
+
+#: src/widgets/changes.rs:794
+msgid "… {n} weitere Zeile"
+msgid_plural "… {n} weitere Zeilen"
+msgstr[0] "… ещё {n} строка"
+msgstr[1] "… ещё {n} строки"
+msgstr[2] "… ещё {n} строк"
+
+#: src/widgets/changes.rs:1002
+msgid "Ausgangsfassung"
+msgstr "Исходная редакция"
+
+#: src/widgets/changes.rs:1007
+msgid "Neue Fassung"
+msgstr "Новая редакция"
+
+#: src/widgets/changes.rs:1028
+msgid "{n} geändert"
+msgid_plural "{n} geändert"
+msgstr[0] "{n} изменена"
+msgstr[1] "{n} изменены"
+msgstr[2] "{n} изменено"
+
+#: src/widgets/changes.rs:1034
+msgid "{n} neu"
+msgid_plural "{n} neu"
+msgstr[0] "{n} новая"
+msgstr[1] "{n} новые"
+msgstr[2] "{n} новых"
+
+#: src/widgets/changes.rs:1040
+msgid "{n} entfallen"
+msgid_plural "{n} entfallen"
+msgstr[0] "{n} исключена"
+msgstr[1] "{n} исключены"
+msgstr[2] "{n} исключено"
+
+#: src/widgets/changes.rs:1048
+msgid "{n} Norm betroffen"
+msgid_plural "{n} Normen betroffen"
+msgstr[0] "Затронута {n} норма"
+msgstr[1] "Затронуты {n} нормы"
+msgstr[2] "Затронуто {n} норм"
+
+#: src/widgets/changes.rs:1094
+msgid "Eingefügte Wörter: {ins} · entfernte Wörter: {del}"
+msgstr "Добавлено слов: {ins} · удалено слов: {del}"
+
+#: src/widgets/changes.rs:1104
+msgid "Neu eingefügt"
+msgstr "Добавлена"
+
+#: src/widgets/changes.rs:1105
+msgid "Entfallen"
+msgstr "Исключена"
+
+#: src/widgets/changes.rs:1106
+msgid "Geändert"
+msgstr "Изменена"
+
 #: src/widgets/download_center.rs:234
 msgid "{abbrev} · neue Fassung: {stand}"
 msgstr "{abbrev} · новая редакция: {stand}"
 
 #: src/widgets/download_center.rs:237 src/widgets/download_center.rs:239
-#: src/window.rs:1220
+#: src/window.rs:1296
 msgid "Aktualisieren"
 msgstr "Обновить"
 
@@ -598,7 +873,7 @@ msgstr "Обновить"
 msgid "{abbrev} · nicht installiert"
 msgstr "{abbrev} · не установлен"
 
-#: src/widgets/download_center.rs:242 src/window.rs:1813
+#: src/widgets/download_center.rs:242 src/window.rs:1891
 msgid "Herunterladen"
 msgstr "Загрузить"
 
@@ -629,7 +904,7 @@ msgstr[2] "{n} колод"
 msgid "heute ist nichts fällig"
 msgstr "на сегодня повторений нет"
 
-#: src/widgets/flashcards.rs:438 src/window.rs:753
+#: src/widgets/flashcards.rs:438 src/window.rs:828
 msgid "{n} Karte heute fällig"
 msgid_plural "{n} Karten heute fällig"
 msgstr[0] "{n} карточка к повторению сегодня"
@@ -821,10 +1096,6 @@ msgstr "Повторение каждые {n} дн."
 msgid "Fach {n}"
 msgstr "Ячейка {n}"
 
-#: src/widgets/norm_view.rs:1395
-msgid "Fußnoten"
-msgstr "Сноски"
-
 #: src/widgets/norm_view.rs:1536
 msgid "Schema / Notiz"
 msgstr "Схема / заметка"
@@ -925,147 +1196,147 @@ msgstr "Открыть норму в новой вкладке"
 msgid "Norm als Favorit"
 msgstr "Добавить норму в избранное"
 
-#: src/widgets/preferences.rs:150
+#: src/widgets/preferences.rs:187
 msgid "Die neue Sprache gilt nach dem nächsten Start."
 msgstr "Новый язык будет применён после следующего запуска."
 
-#: src/window.rs:563
+#: src/window.rs:583
 msgid "Verarbeite Gesetzestext und schreibe die Datenbank …"
 msgstr "Обработка текста закона и запись базы данных …"
 
-#: src/window.rs:593
+#: src/window.rs:613
 msgid "BGB herunterladen"
 msgstr "Загрузить BGB"
 
-#: src/window.rs:596
+#: src/window.rs:616
 msgid "Bürgerliches Gesetzbuch von gesetze-im-internet.de laden"
 msgstr "Загрузить Bürgerliches Gesetzbuch с gesetze-im-internet.de"
 
-#: src/window.rs:604
+#: src/window.rs:624
 msgid "Weitere Gesetze …"
 msgstr "Другие законы …"
 
-#: src/window.rs:607
+#: src/window.rs:627
 msgid "Download-Center mit allen verfügbaren Gesetzen öffnen"
 msgstr "Открыть центр загрузки со всеми доступными законами"
 
-#: src/window.rs:771
+#: src/window.rs:847
 msgid "Für Verweise aus Karteikarten muss das Gesetz heruntergeladen sein."
 msgstr "Чтобы переходить по ссылкам из карточек, закон должен быть загружен."
 
-#: src/window.rs:821 src/window.rs:824
+#: src/window.rs:897 src/window.rs:900
 msgid "Datenbank konnte nicht geöffnet werden"
 msgstr "Не удалось открыть базу данных"
 
-#: src/window.rs:865 src/window.rs:927
+#: src/window.rs:941 src/window.rs:1003
 msgid "Download fehlgeschlagen"
 msgstr "Ошибка загрузки"
 
-#: src/window.rs:875
+#: src/window.rs:951
 msgid "Lade {name} herunter …"
 msgstr "Загрузка {name} …"
 
-#: src/window.rs:977
+#: src/window.rs:1053
 msgid "{n} Gesetz aktualisiert: {laws}."
 msgid_plural "{n} Gesetze aktualisiert: {laws}."
 msgstr[0] "Обновлён {n} закон: {laws}."
 msgstr[1] "Обновлено {n} закона: {laws}."
 msgstr[2] "Обновлено {n} законов: {laws}."
 
-#: src/window.rs:995
+#: src/window.rs:1071
 msgid "Fehlgeschlagen: {laws} ({error})."
 msgstr "Не удалось: {laws} ({error})."
 
-#: src/window.rs:1020
+#: src/window.rs:1096
 msgid "Prüfe auf Aktualisierung …"
 msgstr "Проверка обновлений …"
 
-#: src/window.rs:1072
+#: src/window.rs:1148
 msgid "Auf dem neuesten Stand: {laws}"
 msgstr "Актуальная версия: {laws}"
 
-#: src/window.rs:1080
+#: src/window.rs:1156
 msgid "Aktualisierungsprüfung fehlgeschlagen"
 msgstr "Не удалось проверить обновления"
 
-#: src/window.rs:1086
+#: src/window.rs:1162
 msgid "Aktualisierungsprüfung fehlgeschlagen für {laws}"
 msgstr "Не удалось проверить обновления для {laws}"
 
-#: src/window.rs:1187
+#: src/window.rs:1263
 msgid "_Neue Fassung verfügbar …"
 msgid_plural "_Neue Fassungen verfügbar ({n}) …"
 msgstr[0] "_Доступна новая редакция …"
 msgstr[1] "_Доступны новые редакции ({n}) …"
 msgstr[2] "_Доступны новые редакции ({n}) …"
 
-#: src/window.rs:1216
+#: src/window.rs:1292
 msgid "Neue Fassung: {law}, {stand}"
 msgstr "Новая редакция: {law}, {stand}"
 
-#: src/window.rs:1230
+#: src/window.rs:1306
 msgid "Neue Fassung für {n} Gesetz: {laws}"
 msgid_plural "Neue Fassungen für {n} Gesetze: {laws}"
 msgstr[0] "Новая редакция для {n} закона: {laws}"
 msgstr[1] "Новые редакции для {n} законов: {laws}"
 msgstr[2] "Новые редакции для {n} законов: {laws}"
 
-#: src/window.rs:1238
+#: src/window.rs:1314
 msgid "Anzeigen"
 msgstr "Показать"
 
-#: src/window.rs:1417 src/window.rs:1421
+#: src/window.rs:1495 src/window.rs:1499
 msgid "Gliederung konnte nicht geladen werden"
 msgstr "Не удалось загрузить оглавление"
 
-#: src/window.rs:1786
+#: src/window.rs:1864
 msgid "Verweis {label} wurde nicht gefunden."
 msgstr "Ссылка {label} не найдена."
 
-#: src/window.rs:1809
+#: src/window.rs:1887
 msgid "{law} ist nicht installiert."
 msgstr "{law} не установлен."
 
-#: src/window.rs:1866
+#: src/window.rs:1944
 msgid "Annotation konnte nicht gespeichert werden"
 msgstr "Не удалось сохранить аннотацию"
 
-#: src/window.rs:2148
+#: src/window.rs:2226
 msgid "Noch keine gelesenen Normen."
 msgstr "Прочитанных норм пока нет."
 
-#: src/window.rs:2310 src/window.rs:2586
+#: src/window.rs:2388 src/window.rs:2664
 msgid "Norm {enbez} wurde nicht gefunden."
 msgstr "Норма {enbez} не найдена."
 
-#: src/window.rs:2396
+#: src/window.rs:2474
 msgid "Noch keine Favoriten. Stern in der Kopfleiste oder Strg+D."
 msgstr "Избранного пока нет. Звезда в заголовке окна или Ctrl+D."
 
-#: src/window.rs:2470
+#: src/window.rs:2548
 msgid "Nicht mehr vorhanden"
 msgstr "Больше не существует"
 
-#: src/window.rs:2475
+#: src/window.rs:2553
 msgid "Favorit entfernen"
 msgstr "Удалить из избранного"
 
-#: src/window.rs:2532
+#: src/window.rs:2610
 msgid "Favorit konnte nicht gespeichert werden"
 msgstr "Не удалось сохранить избранное"
 
-#: src/window.rs:2552
+#: src/window.rs:2630
 msgid "Favorit konnte nicht entfernt werden"
 msgstr "Не удалось удалить из избранного"
 
-#: src/window.rs:2788
+#: src/window.rs:2866
 msgid "importiert: {} Norm."
 msgid_plural "importiert: {} Normen."
 msgstr[0] "импортировано: {} норма."
 msgstr[1] "импортировано: {} нормы."
 msgstr[2] "импортировано: {} норм."
 
-#: src/window.rs:2806
+#: src/window.rs:2884
 msgid ""
 "Annotationen: {moved} verschoben, {orphaned} verwaist, {recovered} "
 "wiedergefunden."
@@ -1073,7 +1344,7 @@ msgstr ""
 "Аннотации: перемещено {moved}, без привязки {orphaned}, восстановлено "
 "{recovered}."
 
-#: src/window.rs:2821
+#: src/window.rs:2899
 msgid "{laws} und {n} weiteres"
 msgid_plural "{laws} und {n} weitere"
 msgstr[0] "{laws} и ещё {n}"
