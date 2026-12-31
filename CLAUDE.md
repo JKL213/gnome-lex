@@ -913,8 +913,10 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
   (Linux und Ziel `x86_64-pc-windows-gnullvm`), 145 Tests grün; Paket per
   Cross-Build gebaut und unter Wine (Xvnc `:19`, Klicks per RFB) geprüft:
   Start, BGB-Download über HTTPS, Normansicht, Download-Center, Sprachwahl
-  (ru), `gesetze.exe mcp`. Auf echtem Windows und im CI-Job noch nicht
-  gelaufen. **Seit 22.12.2026 (Auftrag): Windows-Builds und -Tests nur noch
+  (ru), `gesetze.exe mcp`. Der CI-Job `windows` läuft seit dem 31.12.2026
+  durch (Build, `cargo test --release`, Rauchtest, erstmals im Lauf
+  52989868123); auf einem echten Windows-Desktop ist das Paket von Hand noch
+  nicht geprüft. **Seit 22.12.2026 (Auftrag): Windows-Builds und -Tests nur noch
   auf GitHub** (Job `windows`, auch per „Run workflow“ für Branches); der
   Cross-Build (`cross-build.sh`, `msys2-fetch.py`) und alle lokalen
   Cross-Build-Dateien sind gelöscht, keine lokalen Windows-Builds mehr. Doku: `docs/WINDOWS.md`, README-Abschnitt „Windows“ (auf
@@ -936,9 +938,21 @@ Stufe 1 zusätzlich mit Meson-Tests und Flatpak-Build; Stufe 2 wurde über
     VERSIONINFO über `data/windows/gesetze.rc.in` (build.rs ersetzt
     Platzhalter, `embed-resource`), `gesetze.ico` aus dem App-SVG.
   - CI: Job `windows` in `.github/workflows/flatpak.yml` (Workflow heißt
-    jetzt „Pakete“), `cargo test --release` unter Windows (dort noch nie
-    gelaufen), Rauchtest `gesetze.exe mcp` außerhalb von MSYS2, ZIP
-    im Release. `.gitattributes` erzwingt LF (Shell-Skripte unter Windows).
+    jetzt „Pakete“), `cargo test --release` unter Windows, Rauchtest
+    `gesetze.exe mcp` außerhalb von MSYS2, ZIP im Release. `.gitattributes`
+    erzwingt LF (Shell-Skripte unter Windows). Der Job schlug von seiner
+    Einführung (PR #27) bis zum 31.12.2026 fehl: `blueprint-compiler` ist
+    unter MSYS2 ein Python-Skript ohne `.exe`, das der Prozessstart von
+    Windows nicht findet („program not found“), und Python las die
+    Blueprint-Dateien in der ANSI-Codepage statt als UTF-8. `build.rs`
+    (`blueprint_command`) sucht das Skript deshalb im Suchpfad und startet
+    es über `python3` mit `PYTHONUTF8=1`.
+  - **Release:** Tag `vX.XX.XXXX-dev` (Inhalt von `VERSION`) auf den
+    Merge-Commit in `main` setzen und pushen; der Job `release` hängt an
+    `flatpak`, `native` und `windows` – schlägt einer fehl, entsteht kein
+    Release. Vor dem Merge deshalb „Pakete“ per „Run workflow“ auf dem
+    Branch laufen lassen (`gh workflow run flatpak.yml --ref <Branch>`); bei
+    Pull Requests läuft sonst nur die Versionsprüfung.
   - Unter Wine: GSettings liegen in der Registry; Strings dort ohne
     GVariant-Anführungszeichen (`language` = `ru`, nicht `'ru'`).
 - **Änderungen-Modus: Fassungsvergleich nach Art von Git (31.12.2026,
